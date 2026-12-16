@@ -399,7 +399,9 @@ def _convert_equation_refs(
             label = f"eq-{number}"
             if label in eq_labels:
                 tracker.add(_old_number(number, shift), label, "eq")
-                return "@" + label
+                # [@label] 方括号语法以定界括号隔离后随中文；裸 @label 会
+                # 把紧随的中文并入引用键，导致 crossref 无法解析。
+                return "[@" + label + "]"
             tracker.debt(
                 i,
                 number,
@@ -556,7 +558,9 @@ def _convert_table_refs(
             else:
                 label = find_or_label(number, seq)
             if label:
-                return "@" + label
+                # [@label] 方括号语法以定界括号隔离后随中文；裸 @label 会
+                # 把紧随的中文并入引用键，导致 crossref 无法解析。
+                return "[@" + label + "]"
             old = _old_number(full_number, shift)
             tracker.debt(
                 i,
@@ -605,13 +609,13 @@ def _convert_chapter_refs(
         def replace_range(match: re.Match[str]) -> str:
             left, right = int(match.group(1)), int(match.group(2))
             if check(i, left, match.group(0)) and check(i, right, match.group(0)):
-                return f"@sec-ch{left}–@sec-ch{right}"
+                return f"[@sec-ch{left}]–[@sec-ch{right}]"
             return match.group(0)
 
         def replace_single(match: re.Match[str]) -> str:
             number = int(match.group(1))
             if check(i, number, match.group(0)):
-                return f"@sec-ch{number}"
+                return f"[@sec-ch{number}]"
             return match.group(0)
 
         intermediate = CHAPTER_RANGE.sub(replace_range, source)

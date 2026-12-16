@@ -1,4 +1,4 @@
-# 篇章导读（Part Guide） {#part-1}
+# 篇章导读（Part Guide） {#part-1 .unnumbered}
 
 第一篇建立数值PDE建模的共同起点。读者从物理场、计算区域和边界条件出发，依次学习强形式（strong form）、函数空间（function space）、弱形式（weak form）和第一个NML程序。
 

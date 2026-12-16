@@ -1,3 +1,5 @@
+# 前言与全书导读 {.unnumbered}
+
 ## 前言（Preface）
 
 偏微分方程把几何、材料、载荷、边界与演化规律连接为数学模型。数值求解器继续把数学模型转换为离散空间、代数系统和计算结果。NML为这条路径提供一套面向数值PDE的建模语言，使研究者能够在源程序中同时表达数学形式、计算资源、数值算法和执行流程。
@@ -43,11 +45,11 @@ This book presents the theory and practice of the Numerical PDE Modeling Languag
 
 #### 应用路径（Application Path）
 
-先阅读@sec-ch1–@sec-ch11，再根据问题类型进入@sec-ch17–@sec-ch21。附录C提供练习提示与项目任务，附录E提供六类标准项目。
+先阅读[@sec-ch1]–[@sec-ch11]，再根据问题类型进入[@sec-ch17]–[@sec-ch21]。附录C提供练习提示与项目任务，附录E提供六类标准项目。
 
 #### 开发路径（Language Engineering Path）
 
-先阅读@sec-ch5–@sec-ch11。附录A、B、D、F提供语法、类型、迁移和术语资料。
+先阅读[@sec-ch5]–[@sec-ch11]。附录A、B、D、F提供语法、类型、迁移和术语资料。
 
 ### 阅读与实践约定（Study Conventions）
 
@@ -65,10 +67,10 @@ This book presents the theory and practice of the Numerical PDE Modeling Languag
 
 | 篇 | 中文主题 | English Theme | 章节 | 学习主线 |
 |---|---|---|---|---|
-| 第一篇 | 入门：从PDE到第一个NML程序 | Foundations: From PDEs to the First NML Program | @sec-ch1–@sec-ch4 | PDE、边界条件、函数空间、弱形式 |
-| 第二篇 | 语言：掌握NML资源体系 | Language: Mastering the NML Resource Model | @sec-ch5–@sec-ch11 | 四类领域资源与横向资源 |
-| 第三篇 | 数值：从弱形式到离散求解器 | Numerics: From Weak Forms to Discrete Solvers | @sec-ch12–@sec-ch16 | 有限元、积分、单元核、装配与求解 |
-| 第四篇 | 应用：从典型方程到多物理场 | Applications: From Canonical PDEs to Multiphysics | @sec-ch17–@sec-ch21 | 热、固、流、电磁与热—力耦合 |
+| 第一篇 | 入门：从PDE到第一个NML程序 | Foundations: From PDEs to the First NML Program | [@sec-ch1]–[@sec-ch4] | PDE、边界条件、函数空间、弱形式 |
+| 第二篇 | 语言：掌握NML资源体系 | Language: Mastering the NML Resource Model | [@sec-ch5]–[@sec-ch11] | 四类领域资源与横向资源 |
+| 第三篇 | 数值：从弱形式到离散求解器 | Numerics: From Weak Forms to Discrete Solvers | [@sec-ch12]–[@sec-ch16] | 有限元、积分、单元核、装配与求解 |
+| 第四篇 | 应用：从典型方程到多物理场 | Applications: From Canonical PDEs to Multiphysics | [@sec-ch17]–[@sec-ch21] | 热、固、流、电磁与热—力耦合 |
 | 附录 | 速查、练习、迁移与索引 | Reference, Exercises, Migration, and Indexes | 附录A—F | 语法、类型、任务、迁移、项目与索引 |
 
 ### 全书学习循环（Learning Cycle）

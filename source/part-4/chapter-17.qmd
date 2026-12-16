@@ -89,7 +89,7 @@ $$ {#eq-17-4}
 
 ## 17.3 Poisson方程
 
-Poisson方程（Poisson equation）是@eq-17-4在$a=1$时的形式：
+Poisson方程（Poisson equation）是[@eq-17-4]在$a=1$时的形式：
 
 $$
 -\Delta u=f
@@ -180,7 +180,7 @@ V_0
 v|_{\Gamma_D}=0\}.
 $$ {#eq-17-13}
 
-将@eq-17-4乘以检验函数$v\in V_0$，并在$\Omega$上积分：
+将[@eq-17-4]乘以检验函数$v\in V_0$，并在$\Omega$上积分：
 
 $$
 \int_\Omega
@@ -270,7 +270,7 @@ $$ {#eq-17-22}
 
 **证明**
 
-把$u=u_g+w$代入@eq-17-19，得到
+把$u=u_g+w$代入[@eq-17-19]，得到
 
 $$
 a_\Omega(w,v)
@@ -395,7 +395,7 @@ a_\Omega(u,v_h)=\ell(v_h),
 a_\Omega(u_h,v_h)=\ell(v_h).
 $$
 
-两式相减即得@eq-17-34。证毕。
+两式相减即得[@eq-17-34]。证毕。
 
 ## 17.10 误差范数与收敛阶
 
@@ -455,7 +455,7 @@ $$ {#eq-17-40}
 1. 生成一组逐级细化mesh；
 2. 在每个mesh上求$u_h$；
 3. 使用高阶积分计算$e_{L^2}$与$e_{H^1}$；
-4. 使用@eq-17-38计算观测阶；
+4. 使用[@eq-17-38]计算观测阶；
 5. 比较误差曲线与理论阶。
 
 ## 17.12 Poisson问题的NML表达
@@ -882,7 +882,7 @@ K_{ij}
 +\int_{\Gamma_h}hN_iN_j\,d\Gamma.
 $$ {#eq-17-62}
 
-一致质量矩阵（consistent mass matrix）保留@eq-17-61的全部非零项。集中质量矩阵（lumped mass matrix）常通过行和构造：
+一致质量矩阵（consistent mass matrix）保留[@eq-17-61]的全部非零项。集中质量矩阵（lumped mass matrix）常通过行和构造：
 
 $$
 M^{\mathrm{lump}}_{ii}
@@ -992,7 +992,7 @@ E^{n+1}-E^n
 (T^{n+1})^{\mathsf T}KT^{n+1}.
 $$
 
-右端小于等于零，@eq-17-70成立。证毕。
+右端小于等于零，[@eq-17-70]成立。证毕。
 
 ## 17.23 瞬态热问题的NML表达
 
@@ -1034,7 +1034,7 @@ algorithm par
 end
 ```
 
-对照@eq-17-65在$\theta=1/2$时：
+对照[@eq-17-65]在$\theta=1/2$时：
 
 | NML | 数学 |
 |---|---|
@@ -1104,7 +1104,7 @@ algorithm parb
 end
 ```
 
-一般theta格式的代数推导（@eq-17-65）是规范允许的写法；当前解析器尚未落地算法级标量参数（如`theta ::real = 0.5`），故下面以`text`围栏给出规范写法，可运行版本见上面的`par`（$\theta=1/2$）与`parb`（$\theta=1$）：
+一般theta格式的代数推导（[@eq-17-65]）是规范允许的写法；当前解析器尚未落地算法级标量参数（如`theta ::real = 0.5`），故下面以`text`围栏给出规范写法，可运行版本见上面的`par`（$\theta=1/2$）与`parb`（$\theta=1$）：
 
 ```text
 algorithm par_theta
@@ -1315,11 +1315,11 @@ error_norms = ["L2", "H1_seminorm"]
 
 ### 练习17.1 弱形式推导
 
-从@eq-17-4出发，推导同时含Dirichlet、Neumann和Robin边界的弱形式，并说明每一项的符号。
+从[@eq-17-4]出发，推导同时含Dirichlet、Neumann和Robin边界的弱形式，并说明每一项的符号。
 
 ### 练习17.2 纯Neumann问题
 
-证明常数函数属于纯Neumann扩散算子的零空间，并推导@eq-17-24。
+证明常数函数属于纯Neumann扩散算子的零空间，并推导[@eq-17-24]。
 
 ### 练习17.3 Q4单元矩阵
 
@@ -1343,11 +1343,11 @@ error_norms = ["L2", "H1_seminorm"]
 
 ### 练习17.6 theta格式
 
-从半离散系统@eq-17-60推导@eq-17-65，并分别代入$\theta=1$和$\theta=1/2$。
+从半离散系统[@eq-17-60]推导[@eq-17-65]，并分别代入$\theta=1$和$\theta=1/2$。
 
 ### 综合实践20.A Poisson空间收敛
 
-建立单位正方形Poisson项目，使用@eq-17-39的制造解。生成至少四级mesh，输出：
+建立单位正方形Poisson项目，使用[@eq-17-39]的制造解。生成至少四级mesh，输出：
 
 - 自由度数量；
 - 非零元数量；

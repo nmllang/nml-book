@@ -2,18 +2,20 @@ project:
   type: book
   output-dir: _book
 
+bibliography: references.bib
+citeproc: true
+
 book:
   title: "NML 理论与实践（教学版）"
   subtitle: "从偏微分方程到多物理场求解器"
   author: "NML 教学组"
   date: "教学版 A15"
   search: true
+  repo-url: "https://github.com/nmllang/nml-book"
+  repo-branch: "main"
   repo-actions: [edit, issue]
-  bibliography: references.bib
-  citeproc: true
   chapters:
-    - source/index.qmd
-  parts:
+    - index.qmd
     - part: "第一篇 入门：从PDE到第一个NML程序"
       chapters:
         - source/part-1/index.qmd
@@ -57,7 +59,7 @@ book:
     - source/appendix/appendix-f.qmd
     - source/appendix/references.qmd
   downloads:
-    - [pdf, "NML-理论与实践-教学版.pdf"]
+    - pdf
 
 format:
   html:

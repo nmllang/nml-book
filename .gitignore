@@ -2,3 +2,6 @@ _book/
 .quarto/
 __pycache__/
 *.pyc
+
+/.quarto/
+**/*.quarto_ipynb

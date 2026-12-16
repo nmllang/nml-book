@@ -15,7 +15,7 @@
 
 ## 12.1 从函数空间到有限维空间
 
-@sec-ch3把偏微分方程（partial differential equation, PDE）的解放在函数空间中，@sec-ch4把强形式（strong form）转化为弱形式（weak form）。有限元方法（finite element method, FEM）选择一个有限维子空间，用有限个系数近似未知函数。
+[@sec-ch3]把偏微分方程（partial differential equation, PDE）的解放在函数空间中，[@sec-ch4]把强形式（strong form）转化为弱形式（weak form）。有限元方法（finite element method, FEM）选择一个有限维子空间，用有限个系数近似未知函数。
 
 设连续试验空间为$V$，有限元空间为
 
@@ -153,7 +153,7 @@ $$
 I_Kv=\sum_{a=1}^{m}\sigma_a(v)N_a.
 $$ {#eq-12-11}
 
-@eq-12-9直接给出
+[@eq-12-9]直接给出
 
 $$
 \sigma_i(I_Kv)=\sigma_i(v).
@@ -207,7 +207,7 @@ $$
 F_K:\widehat K\longrightarrow K
 $$ {#eq-12-18}
 
-与参考单元连接。几何映射将在@sec-ch13展开。
+与参考单元连接。几何映射将在[@sec-ch13]展开。
 
 ### 12.5.1 常用参考单元
 
@@ -482,7 +482,7 @@ $$
 \|u-u_h\|_{L^2(\Omega)}=O(h^2).
 $$ {#eq-12-40}
 
-第二个估计还需要对偶问题正则性。@sec-ch17将通过Poisson实例计算观测收敛阶（observed order of convergence）。
+第二个估计还需要对偶问题正则性。[@sec-ch17]将通过Poisson实例计算观测收敛阶（observed order of convergence）。
 
 ## 12.13 在NML中选择有限元空间
 
@@ -614,7 +614,7 @@ Lagrange节点基满足$V=I$。对于一般自由度型单元，使用矩阵$V_{
 
 1. 检查一次线单元形函数的节点插值条件和单位分解。
 2. 推导三节点三角形形函数，并计算其参考梯度。
-3. 检查Q4四个形函数满足@eq-12-14与@eq-12-16。
+3. 检查Q4四个形函数满足[@eq-12-14]与[@eq-12-16]。
 4. 说明`cell`、reference cell、physical cell和`element`的区别。
 
 ### 进阶练习

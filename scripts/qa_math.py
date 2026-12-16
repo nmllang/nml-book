@@ -193,7 +193,7 @@ def check_structure(files: list[Path], labels: dict[str, str], refs: dict[str, l
             fail("审计", f"refs-map 映射目标缺失：{row['new']}（{row['kind']}）")
 
     yml = (ROOT / "_quarto.yml").read_text(encoding="utf-8")
-    listed = set(re.findall(r"^\s*-\s+(source/[\w\-/]+\.qmd)\s*$", yml, re.M))
+    listed = set(re.findall(r"^\s*-\s+((?:source/[\w\-/]+|index)\.qmd)\s*$", yml, re.M))
     actual = {p.relative_to(ROOT).as_posix() for p in files}
     for missing in sorted(actual - listed):
         fail("_quarto.yml", f"未登记章节文件：{missing}")
@@ -206,6 +206,11 @@ def main() -> int:
         print(f"源目录不存在：{SOURCE}", file=sys.stderr)
         return 2
     files = sorted(SOURCE.rglob("*.qmd"))
+    # 首页 index.qmd 位于项目根（Quarto 要求），不在 source/ 下，单独纳入检查
+    home = ROOT / "index.qmd"
+    if home.is_file() and home not in files:
+        files.append(home)
+        files.sort()
     labels: dict[str, str] = {}
     refs: dict[str, list[str]] = {}
     for path in files:

@@ -98,16 +98,20 @@ def headings(lines: list[str]) -> list[tuple[int, int, str]]:
     return found
 
 
-def add_label(line: str, label: str) -> str:
-    """在标题行末追加显式锚点，保留已有属性。"""
+def add_attr(line: str, *tokens_to_add: str) -> str:
+    """在标题行末追加属性（锚点/类），保留并合并已有属性。"""
     match = re.search(r"\{([^}]*)\}\s*$", line)
-    if match:
-        tokens = match[1].split()
-        token = "#" + label
+    tokens = match[1].split() if match else []
+    for token in tokens_to_add:
         if token not in tokens:
             tokens.append(token)
-        return line[: match.start()].rstrip() + " {" + " ".join(tokens) + "}"
-    return line.rstrip() + f" {{#{label}}}"
+    prefix = line[: match.start()].rstrip() if match else line.rstrip()
+    return prefix + " {" + " ".join(tokens) + "}"
+
+
+def add_label(line: str, label: str) -> str:
+    """在标题行末追加显式锚点，保留已有属性。"""
+    return add_attr(line, "#" + label)
 
 
 def promote(block: list[str], offset: int = 1) -> list[str]:
@@ -156,8 +160,11 @@ def build(text: str, root: Path, source_rel: Path) -> dict:
     assert len(h1) == 5, f"H1 应为 5 个（4 篇 + 附录），实际 {len(h1)}"
     assert h1[-1][1].startswith("附录 "), "最后一个 H1 必须是附录"
 
-    # 前置内容：第一个 H1 之前的全部 H2（前言 / 内容提要 / Abstract / 导读 / 全书结构）
-    write(root / "source" / "index.qmd", lines[: h1[0][0]])
+    # 首页必须在项目根（Quarto 要求 index.qmd 位于根，作为书/站点主页）。
+    # 首页与导读页用 unnumbered H1，避免占用正文的连续章号；
+    # 前置内容为第一个 H1 之前的全部 H2（前言/提要/Abstract/导读/全书结构）。
+    home = ["# 前言与全书导读 {.unnumbered}", "", *lines[: h1[0][0]]]
+    write(root / "index.qmd", home)
 
     part_dirs: list[dict] = []
     chapter_no = 0
@@ -172,7 +179,7 @@ def build(text: str, root: Path, source_rel: Path) -> dict:
         guide_start = guide[0][0]
         first_chapter = chapters[0][0]
         part_block = promote(lines[guide_start:first_chapter])
-        part_block[0] = add_label(part_block[0], f"part-{part_index}")
+        part_block[0] = add_attr(part_block[0], f"#part-{part_index}", ".unnumbered")
         write(root / rel / "index.qmd", part_block)
 
         chapter_files: list[str] = []
@@ -209,7 +216,7 @@ def build(text: str, root: Path, source_rel: Path) -> dict:
     app_guide_start = guide[0][0]
     first_letter = letters[0][0]
     app_block = promote(lines[app_guide_start:first_letter])
-    app_block[0] = add_label(app_block[0], "app-guide")
+    app_block[0] = add_attr(app_block[0], "#app-guide", ".unnumbered")
     write(root / app_rel / "index.qmd", app_block)
     app_files.append(f"{app_rel.as_posix()}/index.qmd")
 
@@ -223,7 +230,9 @@ def build(text: str, root: Path, source_rel: Path) -> dict:
         write(root / app_rel / filename, block)
         app_files.append(f"{app_rel.as_posix()}/{filename}")
 
-    write(root / app_rel / "references.qmd", promote(lines[refs_item[0][0]:]))
+    refs_block = promote(lines[refs_item[0][0]:])
+    refs_block[0] = add_attr(refs_block[0], ".unnumbered")
+    write(root / app_rel / "references.qmd", refs_block)
     app_files.append(f"{app_rel.as_posix()}/references.qmd")
 
     return {"parts": part_dirs, "appendices": app_files}
@@ -235,18 +244,22 @@ def quarto_yml(structure: dict) -> str:
         "  type: book",
         "  output-dir: _book",
         "",
+        # bibliography/citeproc 是顶层渲染选项，不能放在 book: 下
+        "bibliography: references.bib",
+        "citeproc: true",
+        "",
         "book:",
         '  title: "NML 理论与实践（教学版）"',
         '  subtitle: "从偏微分方程到多物理场求解器"',
         '  author: "NML 教学组"',
         '  date: "教学版 A15"',
         "  search: true",
+        '  repo-url: "https://github.com/nmllang/nml-book"',
+        '  repo-branch: "main"',
         "  repo-actions: [edit, issue]",
-        "  bibliography: references.bib",
-        "  citeproc: true",
+        # parts 必须作为 book.chapters 数组内的对象，没有独立的 book.parts 键
         "  chapters:",
-        "    - source/index.qmd",
-        "  parts:",
+        "    - index.qmd",
     ]
     for part in structure["parts"]:
         out.append(f'    - part: "{part["part"]}"')
@@ -258,7 +271,7 @@ def quarto_yml(structure: dict) -> str:
         out.append(f"    - {item}")
     out += [
         "  downloads:",
-        '    - [pdf, "NML-理论与实践-教学版.pdf"]',
+        "    - pdf",
         "",
         "format:",
         "  html:",

@@ -565,7 +565,7 @@ $$ {#eq-18-44}
 
 ## 18.14 静力线弹性的 NML 表达
 
-v0.5 用 `formula` 表达弱形式、用 `model` 把公式挂到计算场、用 `algorithm` 装配与求解。位移是**向量未知量**，本构参数（Young 模量、Poisson 比、密度、阻尼系数）走 `material(...)`（不是旧方言的 `parameters`/`inputs`）；体力和表面力分别进入 `: domain` 公式的 `load` 槽与 `: boundary` 公式的 `load` 槽。下面的 `del` 是二维各向同性线弹性的位移公式（平面应变约定），逐字取自编程指南@sec-ch7：
+v0.5 用 `formula` 表达弱形式、用 `model` 把公式挂到计算场、用 `algorithm` 装配与求解。位移是**向量未知量**，本构参数（Young 模量、Poisson 比、密度、阻尼系数）走 `material(...)`（不是旧方言的 `parameters`/`inputs`）；体力和表面力分别进入 `: domain` 公式的 `load` 槽与 `: boundary` 公式的 `load` 槽。下面的 `del` 是二维各向同性线弹性的位移公式（平面应变约定），逐字取自编程指南[@sec-ch7]：
 
 ```nml
 formula del
@@ -636,7 +636,7 @@ model linear_elasticity_2d
 end
 ```
 
-应力恢复（stress recovery）是把应力当作新未知量、用 $L^2$ 投影求它，对应编程指南@sec-ch7的 `sel` 公式与 `str` 算法，这里不重复列出——它演示了 `model` 内第二个计算场 `#b` 通过端口 `#mechanical` 读取 `#a` 的位移。
+应力恢复（stress recovery）是把应力当作新未知量、用 $L^2$ 投影求它，对应编程指南[@sec-ch7]的 `sel` 公式与 `str` 算法，这里不重复列出——它演示了 `model` 内第二个计算场 `#b` 通过端口 `#mechanical` 读取 `#a` 的位移。
 
 ## 18.15 应力计算与结果恢复
 
@@ -824,7 +824,7 @@ $$
 \gamma=\frac12.
 $$ {#eq-18-60}
 
-由@eq-18-58 解出
+由[@eq-18-58] 解出
 
 $$
 \boldsymbol A^{n+1}
@@ -906,7 +906,7 @@ $$ {#eq-18-67}
 
 ## 18.20 结构动力学的 NML 表达
 
-动力学复用 §18.14 的 `del` 公式——它已经带上了 `mass`（惯性）与 `damp`（阻尼）两项，`newmark` 算法的有效矩阵@eq-18-63 正是把 `del` 贡献的 `[M]`、`[C]`、`[S]`（刚度）按 Newmark 系数叠加。Newmark 算法逐字取自编程指南@sec-ch8：
+动力学复用 §18.14 的 `del` 公式——它已经带上了 `mass`（惯性）与 `damp`（阻尼）两项，`newmark` 算法的有效矩阵[@eq-18-63] 正是把 `del` 贡献的 `[M]`、`[C]`、`[S]`（刚度）按 Newmark 系数叠加。Newmark 算法逐字取自编程指南[@sec-ch8]：
 
 ```nml
 formula del
@@ -1015,10 +1015,10 @@ end
 
 关键点：
 
-- `precompute` 一次性算 Newmark 系数 $a_0\ldots a_7$；`equation` 装配有效刚度 $[S]+a_0[M]+a_1[C]$（即@eq-18-63）；`solution U` 解出位移后回代速度 `V`、加速度 `W`，并用 `read/write(unod, ...)` 在 `unod` 域跨时间步持久保存 $(U,V,W)$。
+- `precompute` 一次性算 Newmark 系数 $a_0\ldots a_7$；`equation` 装配有效刚度 $[S]+a_0[M]+a_1[C]$（即[@eq-18-63]）；`solution U` 解出位移后回代速度 `V`、加速度 `W`，并用 `read/write(unod, ...)` 在 `unod` 域跨时间步持久保存 $(U,V,W)$。
 - `model` 与 §18.14 唯一的结构差异是算法由 `ell` 换成 `newmark`，工作流多了 `bft`（时间推进）。这就是分层的全部意义：公式、单元、计算场结构全部不变，只换算法与时间循环。
 - `stres` 是 `: boundary` 公式，把表面力（自然边界条件）作为 `load` 贡献写进来；本质边界条件依旧不写公式。
-- **Rayleigh 阻尼**@eq-18-53 的两种比例项：`del` 的 `damp = rou*alpha*vol` 给出质量比例项 $\alpha_M M$；刚度比例项 $\alpha_K K$ 由算法在装配有效矩阵时叠加（例如在 `matrix` 里再补 `[S]*alpha_K`）。当前公式层只负责"阻尼项长什么样"，离散选择由算法层做。
+- **Rayleigh 阻尼**[@eq-18-53] 的两种比例项：`del` 的 `damp = rou*alpha*vol` 给出质量比例项 $\alpha_M M$；刚度比例项 $\alpha_K K$ 由算法在装配有效矩阵时叠加（例如在 `matrix` 里再补 `[S]*alpha_K`）。当前公式层只负责"阻尼项长什么样"，离散选择由算法层做。
 
 ## 18.21 材料状态
 
@@ -1122,7 +1122,7 @@ end
 
 `array(str(4))` 声明一个 4 分量的局部工作向量——它决定 `mhs` 通道宽度 $m=4$（例如存三个应力分量加一个累积塑性指标）。`read(mhs, str)` 把该积分点已提交状态拷入 `str`；本构更新（外部过程或局部运算）在 `read` 与 `write` 之间修改 `str`；`write(mhs, str)` 把试算/接受后的状态写回。
 
-应力恢复侧也有同样的 `mhs` 写法。下列 `sep` 逐字取自编程指南@sec-ch10，是材料历史通道最精简的样本——它从 `#mechanical` 端口读位移、用 `str(4)` 作历史向量、读后写回：
+应力恢复侧也有同样的 `mhs` 写法。下列 `sep` 逐字取自编程指南[@sec-ch10]，是材料历史通道最精简的样本——它从 `#mechanical` 端口读位移、用 `str(4)` 作历史向量、读后写回：
 
 ```nml
 formula sep(#mechanical(un, vn))
@@ -1477,7 +1477,7 @@ elasticity_project/
 
 ### 练习 18.1 刚体运动
 
-证明@eq-18-6 产生零小应变，并写出三维的六个刚体运动。
+证明[@eq-18-6] 产生零小应变，并写出三维的六个刚体运动。
 
 ### 练习 18.2 平面本构
 
@@ -1493,11 +1493,11 @@ elasticity_project/
 
 ### 练习 18.5 反力平衡
 
-推导@eq-18-43，并说明约束消元后如何恢复反力。
+推导[@eq-18-43]，并说明约束消元后如何恢复反力。
 
 ### 练习 18.6 Newmark 方法
 
-由@eq-18-58 和@eq-18-59 推导有效刚度矩阵@eq-18-63。
+由[@eq-18-58] 和[@eq-18-59] 推导有效刚度矩阵[@eq-18-63]。
 
 ### 练习 18.7 材料状态
 

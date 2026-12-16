@@ -1,4 +1,4 @@
-# 附录导读（Appendix Guide） {#app-guide}
+# 附录导读（Appendix Guide） {#app-guide .unnumbered}
 
 附录A—F为全书学习、编程实践和扩展开发提供集中参考。
 

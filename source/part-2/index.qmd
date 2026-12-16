@@ -1,4 +1,4 @@
-# 篇章导读（Part Guide） {#part-2}
+# 篇章导读（Part Guide） {#part-2 .unnumbered}
 
 第二篇系统介绍NML的语言结构。四层体系（four-layer architecture）把数学公式、计算模型、数值算法和执行流程组织为可组合资源。
 

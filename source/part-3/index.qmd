@@ -1,4 +1,4 @@
-# 篇章导读（Part Guide） {#part-3}
+# 篇章导读（Part Guide） {#part-3 .unnumbered}
 
 第三篇连接连续数学与离散计算。读者沿参考单元、几何映射、数值积分、单元核和全局装配的路径，建立有限元求解器（finite element solver）的完整数值结构。
 
