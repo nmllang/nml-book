@@ -1,0 +1,1071 @@
+# 第十六章 时间离散（Time Discretization）、非线性求解（Nonlinear Solution）与耦合算法（Coupling Algorithm） {#sec-ch16}
+
+## 本章学习目标（Learning Objectives）
+
+完成本章后，读者能够：
+
+1. 从空间半离散方程推导一阶时间积分格式；
+2. 解释时间格式的相容性、稳定性和精度阶；
+3. 推导Backward Euler、Crank–Nicolson和显式Euler方法；
+4. 使用Newmark方法离散二阶动力学方程；
+5. 从非线性残量推导Newton增量方程；
+6. 比较Newton法、Picard迭代和拟Newton法；
+7. 设计残量、增量和物理平衡组成的收敛准则；
+8. 使用线搜索、延续法和自适应步长提高求解稳健性；
+9. 区分整体耦合与分区耦合的代数结构；
+10. 为多速率、多网格多物理场建立守恒数据传递。
+
+## 16.1 三类演化问题
+
+偏微分方程的空间离散把无限维问题转换为常微分方程组或微分—代数方程组。常见形式分为三类。
+
+### 16.1.1 一阶系统
+
+扩散、传热和输运问题常形成
+
+$$
+M(U,t)\dot U+R(U,t)=0.
+$$ {#eq-16-1}
+
+线性情形写为
+
+$$
+M\dot U+KU=F(t).
+$$ {#eq-16-2}
+
+### 16.1.2 二阶系统
+
+结构动力学常形成
+
+$$
+M\ddot U+C\dot U+R(U,t)=F(t).
+$$ {#eq-16-3}
+
+线性弹性动力学取$R(U,t)=KU$。
+
+### 16.1.3 微分—代数系统
+
+不可压缩流动、约束动力学和多场乘子问题常形成微分—代数方程（differential-algebraic equation, DAE）：
+
+$$
+M\dot U+R(U,\Lambda,t)=0,
+\qquad
+G(U,t)=0.
+$$ {#eq-16-4}
+
+其中$\Lambda$为约束乘子。时间离散需要同时满足演化方程和代数约束。
+
+## 16.2 时间网格与离散状态
+
+设时间节点为
+
+$$
+0=t_0<t_1<\cdots<t_N=T,
+\qquad
+\Delta t_n=t_{n+1}-t_n.
+$$ {#eq-16-5}
+
+数值状态$U_n$近似$U(t_n)$。单步法（one-step method）使用当前状态$U_n$构造$U_{n+1}$：
+
+$$
+U_{n+1}=\mathcal T(U_n,t_n,\Delta t_n).
+$$ {#eq-16-6}
+
+多步法（multistep method）还会使用更早的历史状态。时间算法需要明确：
+
+- 历史层数量；
+- 时间步长及其变化规则；
+- 载荷和边界数据的求值时刻；
+- 材料状态的接受时刻；
+- 输出时刻和事件时刻。
+
+## 16.3 一阶系统的$\theta$方法
+
+对@eq-16-2，取
+
+$$
+\dot U_{n+\theta}
+\approx
+\frac{U_{n+1}-U_n}{\Delta t_n},
+$$ {#eq-16-7}
+
+并定义
+
+$$
+U_{n+\theta}
+=\theta U_{n+1}+(1-\theta)U_n,
+$$ {#eq-16-8}
+
+$$
+F_{n+\theta}
+=\theta F_{n+1}+(1-\theta)F_n.
+$$ {#eq-16-9}
+
+代入半离散方程得到
+
+$$
+M\frac{U_{n+1}-U_n}{\Delta t_n}
++K\bigl(\theta U_{n+1}+(1-\theta)U_n\bigr)
+=F_{n+\theta}.
+$$ {#eq-16-10}
+
+整理为
+
+$$
+\left(\frac{M}{\Delta t_n}+\theta K\right)U_{n+1}
+=
+\left(\frac{M}{\Delta t_n}-(1-\theta)K\right)U_n
++F_{n+\theta}.
+$$ {#eq-16-11}
+
+### 16.3.1 三个典型取值
+
+| $\theta$ | 方法 | English term | 时间精度 |
+|---:|---|---|---:|
+| $0$ | 显式Euler方法 | forward Euler method | 一阶 |
+| $1/2$ | Crank–Nicolson方法 | Crank–Nicolson method | 二阶 |
+| $1$ | Backward Euler方法 | backward Euler method | 一阶 |
+
+显式Euler方法以$U_n$处的空间算子推进。Backward Euler方法以$U_{n+1}$处的空间算子推进。Crank–Nicolson方法采用两端平均。
+
+## 16.4 放大因子与稳定性
+
+对标量测试方程（scalar test equation）
+
+$$
+\dot y+\lambda y=0,
+\qquad
+\lambda>0,
+$$ {#eq-16-12}
+
+令$z=\lambda\Delta t$。$\theta$方法给出
+
+$$
+y_{n+1}=G_\theta(z)y_n,
+\qquad
+G_\theta(z)=
+\frac{1-(1-\theta)z}{1+\theta z}.
+$$ {#eq-16-13}
+
+当$|G_\theta(z)|\le1$时，该模态在离散时间中保持有界。
+
+### 定理16-1（$\theta$方法的扩散稳定性）
+
+对@eq-16-12和任意$z\ge0$，若$\theta\ge1/2$，则$|G_\theta(z)|\le1$。
+
+**证明。** 分母$1+\theta z>0$。比较分子绝对值与分母：
+
+$$
+\left|1-(1-\theta)z\right|
+\le1+\theta z.
+$$ {#eq-16-14}
+
+右侧不等式的一侧恒成立；另一侧化为
+
+$$
+(1-2\theta)z\le2.
+$$ {#eq-16-15}
+
+当$\theta\ge1/2$且$z\ge0$时，左侧小于或等于零，故@eq-16-15成立。$\blacksquare$
+
+显式Euler方法对应$G_0(z)=1-z$，其稳定区间为$0\le z\le2$。空间网格细化会增大最大特征值，从而要求更小的显式时间步长。
+
+## 16.5 离散能量
+
+对齐次线性扩散系统
+
+$$
+M\dot U+KU=0,
+$$ {#eq-16-16}
+
+假设$M$和$K$均为SPD矩阵。定义离散能量
+
+$$
+E_n=\frac12U_n^{\mathsf T}MU_n.
+$$ {#eq-16-17}
+
+Backward Euler格式满足
+
+$$
+E_{n+1}-E_n
+=-\Delta t_n U_{n+1}^{\mathsf T}KU_{n+1}
+-\frac12
+(U_{n+1}-U_n)^{\mathsf T}
+M(U_{n+1}-U_n).
+$$ {#eq-16-18}
+
+右端小于或等于零，故能量随时间递减。这个关系可用于检查扩散问题的时间推进。
+
+## 16.6 时间相关载荷与边界
+
+时间离散中的载荷求值点应与时间格式一致。$\theta$方法使用
+
+$$
+F_{n+\theta}
+=\theta F(t_{n+1})+(1-\theta)F(t_n).
+$$ {#eq-16-19}
+
+时间相关Dirichlet条件$U_c(t)=g(t)$需要在目标时间层提供$g_{n+1}$。自由方程中的右端修正为
+
+$$
+f_{f,n+\theta}^{\mathrm{eff}}
+=F_{f,n+\theta}-K_{fc}g_{n+\theta}
+-M_{fc}\dot g_{n+\theta}.
+$$ {#eq-16-20}
+
+移动边界、周期激励和分段载荷应将数据跳变时刻加入时间节点集合，从而在事件时刻准确更新模型数据。
+
+## 16.7 一致质量与集中质量
+
+一致质量矩阵（consistent mass matrix）来自Galerkin积分。集中质量矩阵（lumped mass matrix）采用对角近似。
+
+显式时间积分常选集中质量矩阵，使
+
+$$
+\dot U=M_{\mathrm{lump}}^{-1}(F-KU)
+$$ {#eq-16-21}
+
+可以逐自由度计算。隐式格式可以使用一致质量矩阵，以保持空间离散的Galerkin结构。
+
+质量集中会改变特征频率和色散性质。动力学应用需要根据单元类型和目标频率范围选择集中规则。在 NML 中，质量矩阵是否对角化由算法属性 `lumped` 控制（见 §9.3.1），它与公式 `mass` 贡献槽的数学形式正交。
+
+## 16.8 二阶动力学与Newmark方法
+
+考虑线性动力学方程
+
+$$
+M\ddot U+C\dot U+KU=F(t).
+$$ {#eq-16-22}
+
+记速度$V=\dot U$、加速度$A=\ddot U$。Newmark方法（Newmark method）使用
+
+$$
+U_{n+1}
+=U_n+\Delta t V_n
++\Delta t^2
+\left[
+\left(\frac12-\beta\right)A_n
++\beta A_{n+1}
+\right],
+$$ {#eq-16-23}
+
+$$
+V_{n+1}
+=V_n+\Delta t
+\left[(1-\gamma)A_n+\gamma A_{n+1}\right].
+$$ {#eq-16-24}
+
+由@eq-16-23得到
+
+$$
+A_{n+1}
+=\frac{1}{\beta\Delta t^2}
+(U_{n+1}-U_n-\Delta t V_n)
+-\left(\frac{1}{2\beta}-1\right)A_n.
+$$ {#eq-16-25}
+
+将@eq-16-24—（16-25）代入平衡方程，得到有效刚度矩阵（effective stiffness matrix）
+
+$$
+K_{\mathrm{eff}}
+=K+\frac{\gamma}{\beta\Delta t}C
++\frac{1}{\beta\Delta t^2}M.
+$$ {#eq-16-26}
+
+### 16.8.1 平均加速度方法
+
+取
+
+$$
+\beta=\frac14,
+\qquad
+\gamma=\frac12,
+$$ {#eq-16-27}
+
+得到平均加速度方法（average acceleration method）。对线性系统，它具有二阶精度和良好的稳定性。
+
+### 16.8.2 数值耗散
+
+高频模态可能来自细网格和离散约束。广义$\alpha$方法（generalized-alpha method）通过参数控制高频数值耗散，同时保持低频精度。参数应根据目标谱半径和具体方程类型设置。
+
+## 16.9 非线性时间步
+
+对非线性一阶系统
+
+$$
+M(U,t)\dot U+R(U,t)=0,
+$$ {#eq-16-28}
+
+Backward Euler时间步形成离散残量
+
+$$
+G(U_{n+1})
+=M(U_{n+1},t_{n+1})
+\frac{U_{n+1}-U_n}{\Delta t_n}
++R(U_{n+1},t_{n+1}).
+$$ {#eq-16-29}
+
+目标是在每个时间步求解
+
+$$
+G(U_{n+1})=0.
+$$ {#eq-16-30}
+
+时间离散和非线性线性化共同决定有效雅可比矩阵。
+
+## 16.10 Newton方法
+
+设一般非线性方程为
+
+$$
+R(U)=0.
+$$ {#eq-16-31}
+
+在迭代点$U^{(k)}$进行一阶Taylor展开：
+
+$$
+R(U^{(k)}+\Delta U)
+\approx
+R(U^{(k)})+J(U^{(k)})\Delta U,
+$$ {#eq-16-32}
+
+其中
+
+$$
+J(U)=\frac{\partial R}{\partial U}
+$$ {#eq-16-33}
+
+为雅可比矩阵（Jacobian matrix）。令线性近似残量等于零，得到Newton增量方程
+
+$$
+J(U^{(k)})\Delta U^{(k)}
+=-R(U^{(k)}),
+$$ {#eq-16-34}
+
+并更新
+
+$$
+U^{(k+1)}
+=U^{(k)}+\lambda_k\Delta U^{(k)},
+\qquad
+0<\lambda_k\le1.
+$$ {#eq-16-35}
+
+一致切线（consistent tangent）表示雅可比矩阵与当前离散残量来自同一线性化。它有助于形成Newton法的局部二次收敛。
+
+## 16.11 Newton法的局部收敛
+
+### 定理16-2（Newton局部二次收敛）
+
+设$R:\mathbb R^N\to\mathbb R^N$在解$U^\ast$附近二次连续可微，$R(U^\ast)=0$，且$J(U^\ast)$可逆。初值充分接近$U^\ast$时，完整Newton步满足
+
+$$
+\|U^{(k+1)}-U^\ast\|
+\le C
+\|U^{(k)}-U^\ast\|^2.
+$$ {#eq-16-36}
+
+**证明要点。** 在$U^{(k)}$处对$R(U^\ast)$作Taylor展开，二阶余项为$O(\|U^{(k)}-U^\ast\|^2)$。Newton增量消去一阶项。解附近的雅可比逆保持有界，故得到@eq-16-36。$\blacksquare$
+
+初值质量、切线一致性和线性方程精度共同影响实际收敛过程。
+
+## 16.12 Picard迭代与拟Newton方法
+
+### 16.12.1 Picard迭代
+
+Picard迭代（Picard iteration）把部分非线性系数固定在上一迭代。例如
+
+$$
+-\nabla\cdot(k(u)\nabla u)=f
+$$ {#eq-16-37}
+
+可在第$k+1$步求解
+
+$$
+-\nabla\cdot
+\left(k(u^{(k)})\nabla u^{(k+1)}\right)=f.
+$$ {#eq-16-38}
+
+每步线性系统结构直观，典型收敛阶为线性阶。
+
+### 16.12.2 拟Newton方法
+
+拟Newton方法（quasi-Newton method）使用近似雅可比矩阵$B_k$：
+
+$$
+B_k\Delta U^{(k)}=-R(U^{(k)}).
+$$ {#eq-16-39}
+
+近似切线可以减少装配或分解成本。更新频率应结合非线性强度和线性求解成本设置。
+
+### 16.12.3 不精确Newton方法
+
+不精确Newton方法（inexact Newton method）允许线性增量方程满足
+
+$$
+\|J_k\Delta U_k+R_k\|
+\le\eta_k\|R_k\|,
+\qquad 0\le\eta_k<1.
+$$ {#eq-16-40}
+
+早期迭代可使用较宽松的线性容差，接近解时逐步收紧。
+
+## 16.13 非线性收敛准则
+
+单一范数提供有限视角。教学和工程计算可以组合以下量。
+
+### 16.13.1 残量准则
+
+$$
+\rho_R^{(k)}
+=\frac{\|R(U^{(k)})\|}
+{\max(\|R(U^{(0)})\|,R_{\mathrm{scale}})}.
+$$ {#eq-16-41}
+
+### 16.13.2 增量准则
+
+$$
+\rho_U^{(k)}
+=\frac{\|\Delta U^{(k)}\|}
+{\max(\|U^{(k)}\|,U_{\mathrm{scale}})}.
+$$ {#eq-16-42}
+
+### 16.13.3 能量准则
+
+力学问题可使用增量功尺度：
+
+$$
+\rho_E^{(k)}
+=\frac{|(\Delta U^{(k)})^{\mathsf T}R(U^{(k)})|}
+{E_{\mathrm{scale}}}.
+$$ {#eq-16-43}
+
+### 16.13.4 约束与守恒准则
+
+约束问题还应检查
+
+$$
+\rho_C^{(k)}=\|G(U^{(k)})\|,
+$$ {#eq-16-44}
+
+传热和流动问题可以加入总能量、质量或通量平衡。每个准则都需要给出量纲、缩放量和容差。
+
+## 16.14 线搜索
+
+线搜索（line search）沿Newton方向选择步长$\lambda_k$。定义目标函数
+
+$$
+\phi(\lambda)
+=\frac12\|R(U^{(k)}+\lambda\Delta U^{(k)})\|^2.
+$$ {#eq-16-45}
+
+算法寻找满足充分下降关系的$\lambda$：
+
+$$
+\phi(\lambda)
+\le
+\phi(0)+c\lambda\phi'(0),
+\qquad 0<c<1.
+$$ {#eq-16-46}
+
+线搜索适合初值距离解较远或材料关系变化较快的场景。每次候选步应在独立试算状态上求值。
+
+## 16.15 延续法与载荷步
+
+延续法（continuation method）引入控制参数$s\in[0,1]$：
+
+$$
+R(U,s)=0.
+$$ {#eq-16-47}
+
+从已知状态$s_0$逐步推进至目标状态。载荷控制（load control）使用
+
+$$
+s_{m+1}=s_m+\Delta s_m.
+$$ {#eq-16-48}
+
+每个载荷步以上一步解为初值。自适应载荷步可以根据Newton迭代次数、状态变化和物理事件调整$\Delta s_m$。弧长法（arc-length method）进一步把参数增量和解增量组合为路径约束，适合存在极限点的平衡路径。
+
+## 16.16 时间步误差估计
+
+自适应时间推进需要局部误差估计（local error estimate）。一种方法同时计算阶数为$p$和$p-1$的两个近似：
+
+$$
+e_{n+1}
+=\|U_{n+1}^{[p]}-U_{n+1}^{[p-1]}\|_W,
+$$ {#eq-16-49}
+
+其中$W$为带缩放的范数。下一时间步可取
+
+$$
+\Delta t_{n+1}
+=\operatorname{clip}
+\left(
+s\Delta t_n
+\left(\frac{\tau}{e_{n+1}}\right)^{1/(p+1)},
+\Delta t_{\min},
+\Delta t_{\max}
+\right).
+$$ {#eq-16-50}
+
+其中$s\in(0,1)$为安全因子（safety factor），$\tau$为目标误差。
+
+时间步控制还可参考：
+
+- Newton迭代次数；
+- 材料状态变化；
+- 界面耦合误差；
+- 事件函数的接近程度；
+- 输出时刻和载荷跳变时刻。
+
+## 16.17 试算状态与接受状态
+
+路径相关材料和自适应时间推进需要区分：
+
+- 已接受状态（accepted state）$S_n^a$；
+- 当前试算状态（trial state）$S_{n+1}^t$。
+
+一次时间步尝试可以写为
+
+$$
+(U_n,S_n^a)
+\xrightarrow{\Delta t_n}
+(U_{n+1}^t,S_{n+1}^t).
+$$ {#eq-16-51}
+
+满足误差和收敛准则后执行
+
+$$
+(U_{n+1}^a,S_{n+1}^a)
+\leftarrow
+(U_{n+1}^t,S_{n+1}^t).
+$$ {#eq-16-52}
+
+需要重新调整时间步时，运行时从$(U_n,S_n^a)$建立新的试算分支。历史状态、积分点状态、接触状态和耦合缓存应属于同一状态范围。
+
+在 NML 中，这些状态的读写通过 `unod`（计算场级持久状态）与 `mhs`（每积分点材料历史，见 §7.16、§9.13）实现。状态三态为试算（trial）→ 已接受（accepted）→ 已提交（committed），`commit` 不改变取值，只在求解器收敛后生效——它由公式与算法的读写语义表达，不写显式的 `begin trial` / `commit` 资源语法。
+
+## 16.18 多物理场的块残量
+
+设两个物理场为$U$与$V$。耦合离散方程为
+
+$$
+\mathcal R(U,V)=
+\begin{bmatrix}
+R_U(U,V)\\
+R_V(U,V)
+\end{bmatrix}
+=0.
+$$ {#eq-16-53}
+
+其块雅可比矩阵为
+
+$$
+\mathcal J=
+\begin{bmatrix}
+\dfrac{\partial R_U}{\partial U}
+&
+\dfrac{\partial R_U}{\partial V}
+\\[6pt]
+\dfrac{\partial R_V}{\partial U}
+&
+\dfrac{\partial R_V}{\partial V}
+\end{bmatrix}.
+$$ {#eq-16-54}
+
+对角块描述各物理场内部响应，非对角块描述跨场灵敏度。耦合强度可以从非对角块相对对角块的作用来理解。
+
+## 16.19 整体耦合
+
+整体耦合（monolithic coupling）在一个代数系统中同时求解全部计算场：
+
+$$
+\mathcal J_k
+\begin{bmatrix}
+\Delta U_k\\
+\Delta V_k
+\end{bmatrix}
+=-
+\begin{bmatrix}
+R_U(U_k,V_k)\\
+R_V(U_k,V_k)
+\end{bmatrix}.
+$$ {#eq-16-55}
+
+整体方法显式保留交叉导数块。它适合强耦合问题和需要统一Newton收敛的模型。主要数值任务包括：
+
+- 跨计算场自由度布局；
+- 非对角雅可比块生成；
+- 计算场尺度统一；
+- 块线性求解器与块预条件器；
+- 统一约束和状态更新。
+
+整体耦合也可以采用矩阵自由块算子，并为预条件器保存近似块矩阵。
+
+## 16.20 分区耦合
+
+分区耦合（partitioned coupling）保留各物理场求解器，通过数据交换形成固定点迭代。
+
+### 16.20.1 Gauss–Seidel型分区迭代
+
+$$
+U^{(k+1)}
+=\mathcal S_U(V^{(k)}),
+$$ {#eq-16-56}
+
+$$
+V^{(k+1)}
+=\mathcal S_V(U^{(k+1)}).
+$$ {#eq-16-57}
+
+第二个子求解器使用本轮最新的$U^{(k+1)}$。
+
+### 16.20.2 Jacobi型分区迭代
+
+$$
+U^{(k+1)}
+=\mathcal S_U(V^{(k)}),
+\qquad
+V^{(k+1)}
+=\mathcal S_V(U^{(k)}).
+$$ {#eq-16-58}
+
+两个子求解器可并行执行，随后交换新数据。
+
+### 16.20.3 耦合残量
+
+设界面量为$y$，一次分区循环给出$\widehat y^{(k+1)}=\mathcal G(y^{(k)})$。耦合残量定义为
+
+$$
+r^{(k)}=\widehat y^{(k+1)}-y^{(k)}.
+$$ {#eq-16-59}
+
+耦合迭代以$\|r^{(k)}\|$和守恒误差作为主要停止量。
+
+## 16.21 松弛与Aitken加速
+
+固定松弛（fixed relaxation）更新为
+
+$$
+y^{(k+1)}
+=y^{(k)}+\omega r^{(k)},
+\qquad 0<\omega\le1.
+$$ {#eq-16-60}
+
+Aitken动态松弛（Aitken dynamic relaxation）根据相邻残量变化更新$\omega_k$：
+
+$$
+\omega_k
+=-\omega_{k-1}
+\frac{(r^{(k-1)})^{\mathsf T}
+(r^{(k)}-r^{(k-1)})}
+{\|r^{(k)}-r^{(k-1)}\|^2}.
+$$ {#eq-16-61}
+
+实际实现可把$\omega_k$限制在预设区间。界面量缩放会影响内积，因此不同物理量应先进行量纲一致的归一化。
+
+在 NML 中，松弛因子在算法侧用具名持久标量 `cc::state` 保持（见 §9.11），流程只负责决定是否继续迭代。
+
+## 16.22 固定点收敛条件
+
+### 定理16-3（压缩映射收敛）
+
+设耦合映射$\mathcal G$在闭集$D$上满足
+
+$$
+\|\mathcal G(y)-\mathcal G(z)\|
+\le q\|y-z\|,
+\qquad 0\le q<1,
+$$ {#eq-16-62}
+
+且$\mathcal G(D)\subset D$。则迭代$y^{(k+1)}=\mathcal G(y^{(k)})$收敛到唯一不动点$y^\ast$，并有
+
+$$
+\|y^{(k)}-y^\ast\|
+\le q^k\|y^{(0)}-y^\ast\|.
+$$ {#eq-16-63}
+
+**证明。** 连续使用@eq-16-62得到误差几何衰减。迭代序列构成Cauchy序列并在闭集内收敛。将极限代入连续映射得到不动点。若存在两个不动点，@eq-16-62推出两者距离小于自身的$q$倍，因此距离为零。$\blacksquare$
+
+松弛的作用可以理解为改变有效固定点映射的谱性质。
+
+## 16.23 单向耦合与双向耦合
+
+单向耦合（one-way coupling）具有有向无环依赖。例如稳态热应力中，温度影响热应变，位移不影响温度。计算场可按依赖图的拓扑顺序求解。
+
+双向耦合（two-way coupling）形成依赖环。例如流固耦合中，流体载荷影响结构位移，结构运动又改变流体区域。依赖环需要整体求解或耦合迭代。
+
+选择耦合方法时可考虑：
+
+- 交叉导数块的强度；
+- 各子求解器的成熟度；
+- 网格和时间尺度差异；
+- 传递量的守恒要求；
+- 内存规模与并行布局；
+- 期望的收敛速度。
+
+## 16.24 多速率时间耦合
+
+不同物理场可能具有不同特征时间尺度。设慢场步长为$\Delta T$，快场步长为
+
+$$
+\delta t=\frac{\Delta T}{m}.
+$$ {#eq-16-64}
+
+快场在一个慢场步内执行$m$次子循环（subcycling）。跨时间网格的数据需要插值或积分：
+
+$$
+y(t_n+j\delta t)
+\approx
+\mathcal I_t(y_n,y_{n+1};j/m).
+$$ {#eq-16-65}
+
+守恒传递可以在慢场时间窗内保持累计通量：
+
+$$
+Q_{n\to n+1}
+=\sum_{j=0}^{m-1}
+q_{n,j}\,\delta t.
+$$ {#eq-16-66}
+
+多速率算法应明确同步点、插值阶数、历史状态和误差分配。
+
+## 16.25 非匹配网格的数据传递
+
+两个物理场使用不同网格时，需要空间传递算子（spatial transfer operator）：
+
+$$
+y_B=T_{A\to B}y_A.
+$$ {#eq-16-67}
+
+常见方法包括：
+
+- 最近点插值（nearest-point interpolation）；
+- 有限元插值（finite-element interpolation）；
+- $L^2$投影（$L^2$ projection）；
+- mortar投影（mortar projection）；
+- 径向基函数插值（radial-basis-function interpolation）。
+
+### 16.25.1 守恒传递
+
+若$f_A$和$f_B$表示共轭载荷，功守恒（work conservation）要求
+
+$$
+f_A^{\mathsf T}\delta y_A
+=f_B^{\mathsf T}\delta y_B.
+$$ {#eq-16-68}
+
+由$\delta y_B=T_{A\to B}\delta y_A$，可以取
+
+$$
+f_A=T_{A\to B}^{\mathsf T}f_B.
+$$ {#eq-16-69}
+
+位移使用原传递算子，力使用其转置，从而形成离散功共轭关系。
+
+## 16.26 NML时间算法
+
+Backward Euler 算法资源用 v0.5 的声明式写法写为：
+
+```nml
+algorithm backward_euler_heat(#temperature)
+  runtime(dt)
+  lumped = false
+  initial(U)
+  S::ten(2)
+  M::ten(2)
+  F::ten(1)
+  U::ten(1)
+
+  equation
+    read(unod, U)
+    matrix = [S] + [M]/dt
+    force = [F] + [M*U]/dt
+  end
+
+  solution U
+    write(unod, U)
+  end
+end
+```
+
+`initial(U)` 声明跨时间步历史入口（上一时间层的温度）。`runtime(dt)` 声明时间步长为运行期只读量——时间步长的改写只能在 `workflow` 中进行（见 §10.5）。`equation` 段把向后 Euler 的离散系数 $\theta=1$ 直接写进矩阵与右端：`[S]+[M]/dt` 与 `[F]+[M*U]/dt`，与@eq-16-11对应。`solution` 段通过 `write(unod, U)` 把当前数值解写回计算场状态域；时间步推进与时间循环由 `workflow` 负责（见 §9.10.2）。材料历史（若涉及路径相关本构）走公式层的 `mhs` 通道，不在此处出现。
+
+原章里的 `$time.prepare_backward_euler` / `$runtime.zero_system` / `$runtime.assemble_mass` / `$time.form_backward_euler_system` / `$linear.solve` / `$state.update_field` / `$state.update_history` 都不是 NML 构造，已删除。求解器与预条件器的选择属于后端配置。
+
+## 16.27 NML非线性算法
+
+一次 Newton 步可以表达为：
+
+```nml
+algorithm newton_increment(#u)
+  runtime(time, dt)
+  initial(u1)
+  coef(u1)
+  S::ten(2)
+  F::ten(1)
+  u1::ten(1)
+  ue::ten(1)
+  du::ten(1)
+  gu::ten(1)
+
+  equation
+    read(unod, u1, du, gu)
+    matrix = [S]
+    force = [F] + [S*u1]
+  end
+
+  solution u
+    read(unod, u1, du, gu)
+    ue = u - u1
+    if itn == 1
+      cc::state = 1.0
+    end
+    err = [ue; ue]
+    ue = ue * cc
+    u1 = u1 + ue
+    ul = [u1; u1]
+    if err < 1.0e-8 || err < 1.0e-8*ul || itn > itnmax
+      nend = 1
+      itn = 1
+      du = 0.0
+    else
+      du = ue
+      itn = itn + 1
+    end
+    write(unod, u1, du, gu)
+  end
+end
+```
+
+`equation` 段声明残量对应的切线矩阵 `[S]` 与右端 `[F]+[S*u1]`（牛顿步取当前迭代解 `u1` 处的线性化）。`solution` 段用持久标量 `cc::state` 保持跨迭代的自适应松弛因子，用运行期迭代控制量 `itn` / `itnmax` 与收敛标志 `nend` 管理迭代状态。试算—接受—提交三态由状态域读写表达：本轮解在 `solution` 内作为局部计算（`ue = u - u1`），满足收敛后由 `write(unod, ...)` 提交为已接受状态；`commit` 不改取值，只在求解器收敛后生效。原章的 `$state.begin_trial` / `accept_trial` / `restore_trial` 不是 NML 构造，已删除。
+
+公式侧靠 `sample(..., layer = iterate)` 让系数跟随迭代层（见 §7.9.6），流程侧决定是否再来一轮——三处各管一段。
+
+非线性执行流程负责重复调用、读取收敛量和决定是否继续：
+
+```nml
+workflow nonlinear_equilibrium(
+  #u,
+  residual_tolerance = 1.0e-8,
+  increment_tolerance = 1.0e-10,
+  max_iterations = 25
+)
+  start(#u)
+  converged = false
+  iteration = 0
+
+  while !converged && iteration < max_iterations
+    solve(#u, method = newton_increment)
+
+    resratio = $resnorm(#u)
+    incratio = $incnorm(#u)
+
+    converged = resratio <= residual_tolerance && incratio <= increment_tolerance
+
+    iteration = iteration + 1
+    log(info, "nonlinear iteration", iteration, resratio)
+  end
+
+  if !converged
+    log(error, "nonlinear iteration limit reached", iteration)
+  end
+end
+```
+
+`workflow` 显式控制迭代：每轮 `solve(#u, method = newton_increment)`，再用外部过程 `$resnorm` / `$incnorm` 读取残量与增量尺度（外部过程名是单标识符，`$` 后不接限定名）。算法只报告收敛状态，是否继续迭代由流程决定（见 §9.11、§10.8）。
+
+## 16.28 NML分区耦合流程
+
+双向分区流程可以写为：
+
+```nml
+workflow coupled_partitioned(
+  #field_a,
+  #field_b,
+  coupling_tolerance = 1.0e-6,
+  max_coupling_iterations = 30,
+  relaxation = 0.7
+)
+  start(#field_a)
+  start(#field_b)
+  coupling_error = 1.0
+  coupling_iteration = 0
+
+  while coupling_error > coupling_tolerance && coupling_iteration < max_coupling_iterations
+    solve(#field_a, dep = #field_b)
+    solve(#field_b, dep = #field_a)
+
+    coupling_error = $interface_error(#field_a, #field_b)
+    coupling_iteration = coupling_iteration + 1
+    log(info, "coupling iteration", coupling_iteration, coupling_error)
+  end
+end
+```
+
+`solve(#field_a, dep = #field_b)` 与 `solve(#field_b, dep = #field_a)` 互指，把循环依赖显式化为「每轮都用对方最新值」（见 §10.9.2）。
+
+**没有显式的 `$coupling.transfer(...)` / `$coupling.relax(...)` / `$coupling.interface_residual(...)` 调用。** 场间数据传递由两件事完成：`model` 里把公式端口绑定到具体计算场（第八章），以及 `solve` 的 `dep` 参数声明依赖。松弛因子在算法侧用 `cc::state` 实现（§9.11、§16.21），流程只负责决定是否继续迭代。界面误差由外部过程 `$interface_error` 提供，其量纲、方向、空间位置和投影方式属于项目与后端约定（见 §10.9.2）。
+
+## 16.29 热—结构耦合示例
+
+考虑双向热—结构系统：
+
+$$
+R_T(T,U)=0,
+\qquad
+R_U(U,T)=0.
+$$ {#eq-16-70}
+
+温度影响热应变和材料参数，变形影响几何、热源或接触导热。整体雅可比为
+
+$$
+\mathcal J=
+\begin{bmatrix}
+J_{TT}&J_{TU}\\
+J_{UT}&J_{UU}
+\end{bmatrix}.
+$$ {#eq-16-71}
+
+整体耦合直接求解四个块。分区耦合可以按以下顺序执行：
+
+1. 固定位移状态求解温度；
+2. 传递温度和热通量相关量；
+3. 固定温度状态求解位移；
+4. 传递变形和几何相关量；
+5. 计算耦合残量并松弛；
+6. 达到耦合准则后接受时间步状态。
+
+跨场传递的温度、热流、位移和力需要采用各自合适的插值或守恒投影。
+
+## 16.30 算法选择指南
+
+| 问题特征 | 时间/非线性方法 | 耦合方式 | 主要数值关注点 |
+|---|---|---|---|
+| 线性扩散，长时间尺度 | Backward Euler或Crank–Nicolson | 单场 | 时间精度与耗散 |
+| 显式波传播 | 中心差分或显式Newmark | 单场 | 临界时间步长 |
+| 准静态材料非线性 | Newton配线搜索 | 单场 | 一致切线与载荷步 |
+| 弱单向热应力 | 稳态或瞬态顺序求解 | 单向分区 | 数据求值时刻 |
+| 强双向热—结构 | Newton | 整体耦合 | 非对角块与计算场缩放 |
+| 成熟独立子求解器 | 子迭代配Aitken松弛 | 分区耦合 | 界面残量与守恒传递 |
+| 时间尺度差异显著 | 多速率积分 | 分区或整体 | 同步点与时间插值 |
+| 非匹配界面网格 | 依问题选择 | 分区耦合 | 投影精度与功守恒 |
+
+## 16.31 计算检查路径
+
+时间、非线性和耦合算法可按以下顺序检查：
+
+1. 检查半离散方程中质量、阻尼、刚度和载荷的符号；
+2. 检查时间格式使用的状态层与载荷时刻；
+3. 检查初始条件满足代数约束；
+4. 检查有效矩阵的时间系数；
+5. 检查残量与雅可比矩阵使用同一当前状态；
+6. 检查线性增量方程的右端符号；
+7. 检查残量、增量和约束范数的缩放；
+8. 检查试算状态和接受状态的读写范围；
+9. 检查跨场传递的单位、方向和空间位置；
+10. 检查耦合界面的通量、力或功平衡；
+11. 检查输出时刻与已接受时间状态一致；
+12. 检查时间步调整后的历史层和材料状态完整。
+
+## 16.32 常见错误与排查（Common Errors and Troubleshooting）
+
+### 16.32.1 时间系数放置错误
+
+**现象：** 解随时间步长变化呈现错误量级。
+
+**排查：** 从@eq-16-10逐项整理有效矩阵和有效右端，核对$1/\Delta t$与$\theta$系数。
+
+### 16.32.2 载荷求值时刻不一致
+
+**现象：** Crank–Nicolson计算只有一阶时间精度。
+
+**排查：** 同时检查状态插值和载荷插值是否采用@eq-16-8—（16-9）。
+
+### 16.32.3 残量与雅可比矩阵状态不同
+
+**现象：** Newton收敛速度下降。
+
+**排查：** 在同一$U^{(k)}$、同一时间和同一试算材料状态上装配两者。
+
+### 16.32.4 非线性增量符号错误
+
+**现象：** 每次更新后残量增大。
+
+**排查：** 核对@eq-16-34的右端为$-R(U^{(k)})$。
+
+### 16.32.5 收敛量缺少尺度
+
+**现象：** 不同单位系统产生明显不同的迭代终止位置。
+
+**排查：** 为残量、增量和能量量定义特征尺度，并同时使用绝对量与相对量。
+
+### 16.32.6 试算材料状态提前进入历史层
+
+**现象：** 调整时间步后材料路径从错误状态继续。
+
+**排查：** 只在时间步满足全部准则后更新已接受状态。
+
+### 16.32.7 分区耦合缺少松弛
+
+**现象：** 界面量在相邻迭代间振荡。
+
+**排查：** 采用固定松弛或Aitken动态松弛（算法侧 `cc::state`），并按物理尺度归一化界面残量。
+
+### 16.32.8 非匹配网格直接逐点复制
+
+**现象：** 界面总力或总通量不平衡。
+
+**排查：** 使用投影传递，并检查@eq-16-68—（16-69）的守恒关系。
+
+### 16.32.9 多速率同步点不一致
+
+**现象：** 快场和慢场在交换时对应不同物理时刻。
+
+**排查：** 显式列出子循环时间节点、同步节点和插值区间。
+
+## 16.33 练习与项目（Exercises and Projects）
+
+### 基础练习
+
+1. 从@eq-16-10推导Backward Euler和Crank–Nicolson格式。
+2. 计算显式Euler方法的放大因子和稳定区间。
+3. 证明Backward Euler的能量关系@eq-16-18。
+4. 推导Newmark有效刚度矩阵@eq-16-26。
+5. 从Taylor展开推导Newton增量方程。
+
+### 进阶练习
+
+6. 为温度相关导热系数写出Backward Euler离散残量及雅可比矩阵。
+7. 比较Picard迭代与Newton迭代的线性系统。
+8. 为残量、增量和能量准则设计具有物理量纲的缩放量。
+9. 推导Aitken公式中残量差的几何含义。
+10. 对二场线性模型写出整体块矩阵和Gauss–Seidel分区迭代矩阵。
+11. 证明位移传递与转置力传递满足@eq-16-68。
+
+### 综合项目
+
+12. 实现一维热方程的Backward Euler与Crank–Nicolson方法，研究时间精度。
+13. 为非线性扩散问题实现Newton法、Picard迭代和线搜索。
+14. 构造一个自适应时间步控制器，记录时间步长与误差估计。
+15. 为双向热—结构模型设计整体耦合NML算法资源。
+16. 为两个非匹配一维界面网格构造$L^2$投影传递矩阵。
+17. 设计多速率耦合时间表，并检查一个慢场时间窗内的累计通量。
+
+## 16.34 学习检查表（Learning Checklist）
+
+- [ ] 我能从半离散系统推导$\theta$方法。
+- [ ] 我能解释时间精度、放大因子和稳定区间。
+- [ ] 我能推导Newmark位移、速度和加速度关系。
+- [ ] 我能从残量构造Newton增量方程。
+- [ ] 我能比较Newton、Picard和拟Newton方法。
+- [ ] 我能组合残量、增量、能量和约束准则。
+- [ ] 我能管理试算状态与已接受状态。
+- [ ] 我能区分整体耦合与分区耦合。
+- [ ] 我能使用松弛和Aitken方法更新界面量。
+- [ ] 我能为多速率与非匹配网格设计守恒传递。
+- [ ] 我能在NML中组织时间、非线性和耦合算法。
+
+## 16.35 本章小结（Chapter Summary）
+
+时间离散把空间半离散系统转换为逐步求解的代数方程。$\theta$方法统一描述显式Euler、Crank–Nicolson和Backward Euler格式，放大因子与离散能量揭示稳定性质。Newmark方法通过位移、速度和加速度更新关系处理二阶动力学。非线性问题以残量为中心，Newton法使用一致雅可比矩阵形成增量方程，Picard、拟Newton、线搜索和延续法提供不同计算路径。自适应时间推进根据误差估计调整步长，并通过试算状态与已接受状态保持历史一致。多物理场采用整体耦合或分区耦合，块雅可比、界面残量、松弛、多速率同步和守恒投影共同决定耦合算法。NML把这些数学关系映射到`algorithm`与`workflow`资源：装配是声明式的（`matrix = [S]` / `force = [F]`），时间步推进在`workflow`中，松弛与迭代控制在算法层用`cc::state`等机制表达，形成可教学、可组合的数值过程。

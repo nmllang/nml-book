@@ -1,0 +1,637 @@
+# 第九章 `algorithm`：装配（Assembly）、方程（Equation）、求解（Solution）与更新（Update） {#sec-ch9}
+
+## 本章学习目标（Learning Objectives）
+
+完成本章后，读者能够：
+
+1. 说明`algorithm`在NML四层体系中的作用；
+2. 编写算法声明、属性、持久化入口与类型声明；
+3. 区分`precompute`、`equation`和`solution`三个阶段；
+4. 用声明式写法把局部公式贡献组织为全局代数方程；
+5. 为线性、非线性和时间问题设计算法结构；
+6. 说明`solution`与`unknown`的不同职责；
+7. 区分`unod`状态域、具名持久标量`name::state`与材料历史`mhs`；
+8. 根据矩阵性质选择适合的求解器与预条件器。
+
+## 9.1 `algorithm`的角色
+
+`formula`产生局部数学贡献，`model`把贡献连接到计算场，`algorithm`把这些贡献转换为可执行的代数状态变换。
+
+一个数值算法可以抽象为
+
+$$
+\mathcal A:
+(x_n,h_n,p_n)
+\longmapsto
+(x_{n+1},h_{n+1}),
+$$ {#eq-9-1}
+
+其中：
+
+- $x_n$为当前计算场状态（current field state）；
+- $h_n$为历史状态（history state）；
+- $p_n$为运行期提供的量（runtime data）；
+- $x_{n+1}$、$h_{n+1}$为更新后的状态与历史。
+
+注意抽象式里没有"算法参数"这一项：算法参数在NML里**不由调用点传入**，而是写进算法资源自身，或由运行时提供。这与第八章"场头只接受场端口"是同一条规则的两面。
+
+## 9.2 声明语法
+
+顶层算法声明为：
+
+```ebnf
+algorithm_decl = "algorithm" ident [ "(" [ algorithm_param_list ] ")" ]
+                 nl { algorithm_item nl } "end" ;
+
+algorithm_item =
+    decl_stmt
+  | attr_assign
+  | initial_stmt
+  | precompute_block
+  | equation_block
+  | solution_block
+  | control_stmt
+  | external_call_stmt ;
+```
+
+参数表里只出现**场端口**。最简线性算法，逐字取自标准库：
+
+```nml
+algorithm ell
+  S::ten(2)
+  F::ten(1)
+
+  equation
+    matrix = [S]
+    force = [F]
+  end
+
+  solution U
+    write(unod, U)
+  end
+end
+```
+
+这段源程序的信息量比它看起来大：
+
+- `S::ten(2)`、`F::ten(1)`声明装配目标——`S`是矩阵形状、`F`是向量形状；
+- `equation`块声明"矩阵由`S`装配，右端由`F`装配"；
+- `solution U`块声明解向量叫`U`，并把它写回状态域`unod`。
+
+**没有`$runtime.assemble(...)`这类调用。** NML的装配是声明式的：你说明矩阵由谁构成、右端由谁构成，后端负责生成遍历网格、调用单元核、累加贡献的代码。命令式的"清零—装配—施加约束"序列在NML里不存在。
+
+`algorithm`体内**不能**出现`start(...)`或`solve(...)`——调度在算法层是禁区。
+
+## 9.3 算法条目与属性
+
+### 9.3.1 属性
+
+| 属性 | 取值 | 含义 |
+|---|---|---|
+| `lumped` | `true` / `false` | 质量矩阵是否集中 |
+| `domain` | `volume` / `boundary` | 参与装配的域类型 |
+
+**`lumped`**：`true` = 一致质量行求和并成对角（集中质量，默认）；`false` = 保持一致质量。两种取值给出不同的离散结果，不是可省略的实现细节。
+
+它决定的是"质量矩阵怎么离散"，与第七章`mass`槽里写什么**正交**：`mass`槽声明质量项的数学形式（双线性式），`lumped`决定装配时是否把它对角化。
+
+**`domain`**：参与单元或边界装配的算法必须显式写`domain = volume | boundary`；省略时默认`volume`。只负责状态更新、线性代数操作或被workflow调度的算法不需要写`domain`，也不获得一个虚假的积分域。实现不得用算法名、计算场名或固定名单推断边界域。
+
+### 9.3.2 声明条目
+
+| 条目 | 作用 | 例子 |
+|---|---|---|
+| 类型声明 | 声明装配目标与工作量的形状 | `S::ten(2)`、`F::ten(1)` |
+| `runtime(...)` | 声明求解器提供的量 | `runtime(time, dt)` |
+| `initial(...)` | 声明跨时间步持久的历史量 | `initial(U1, V1, W1)` |
+| `coef(...)` | 声明按节点散射进单元子程序的通道 | `coef(u1)` |
+
+`runtime`在算法内**只读**。需要临时覆盖`dt`时，用`workflow`的`with`块——那是唯一可写的位置。
+
+`coef(X)`是纯粹的**单元核通道声明**：它的唯一含义是"X按节点散射进单元子程序的`coef`实参"，不隐含读取。每个`coef(X)`必须有覆盖X的显式`read(unod, ...)`，或者X是`solution`段的求解输出。只写`coef`不写read是迁移错误。
+
+### 9.3.3 场端口
+
+需要跨计算场读写状态时，算法声明具名场端口：
+
+```nml
+algorithm exp(#state)
+  lumped = true
+  domain = boundary
+  S::ten(2)
+  M::ten(2)
+  F::ten(1)
+  u::ten(1)
+
+  equation
+    matrix = [S]
+    mass = [M]
+    force = [F]
+  end
+
+  solution W
+    read(unod(#state), u)
+    u = u + W
+    write(unod(#state), u)
+  end
+end
+```
+
+`#state`是**具名场端口**，不是计算场名。在`model`里由`#b exp(#state = #a)`绑定到具体计算场，形成一条状态边。`self`是算法上下文选择器，裸`unod`等价于`unod(self)`。
+
+## 9.4 三个阶段
+
+NML算法包含三个主要阶段：
+
+$$
+\mathcal B_A=\{
+\texttt{precompute},
+\texttt{equation},
+\texttt{solution}
+\}.
+$$ {#eq-9-2}
+
+| 阶段 | 中文术语 | English term | 主要任务 |
+|---|---|---|---|
+| `precompute` | 预计算阶段 | precomputation stage | 准备与迭代无关的可复用系数 |
+| `equation` | 方程阶段 | equation stage | 声明矩阵与右端由谁装配 |
+| `solution` | 解更新阶段 | solution stage | 由解向量算出增量并更新状态 |
+
+阶段顺序清楚表达算法数据流：`precompute` → `equation` → `solution`。
+
+`precompute`的重算周期是**每次`solve(#f)`调用**——非线性的每一轮迭代都重算。它的语义不允许侧效应（I/O、外部过程、计算场状态写），违反后该块位置非法。
+
+## 9.5 `precompute`：预计算
+
+预计算阶段保存当前求解范围内可复用的量。Newmark-β算法的系数计算，逐字取自标准库：
+
+```nml
+precompute
+  o = 0.5
+  aa = 0.25*(0.5 + o)*(0.5 + o)
+  a0 = 1.0/(dt*dt*aa)
+  a1 = o/(aa*dt)
+  a2 = 1.0/(aa*dt)
+  a3 = 1.0/(2*aa) - 1.0
+  a4 = o/aa - 1.0
+  a5 = dt/2*(o/aa - 2.0)
+  a6 = dt*(1.0 - o)
+  a7 = dt*o
+end
+```
+
+这些系数随后被`equation`与`solution`共享——这正是`precompute`存在的理由：它提供一个"两边都能读"的位置，避免在两段里各写一遍。
+
+### 9.5.1 典型预计算对象
+
+| 对象 | English term | 主要依赖 | 可复用范围 |
+|---|---|---|---|
+| 时间离散系数 | time-discretization coefficients | $\Delta t$、格式参数 | 当前时间步配置 |
+| 常系数本构矩阵 | constant constitutive matrix | 材料参数 | 参数保持期间 |
+| 几何常数 | geometric constants | 坐标、单元 | 网格保持期间 |
+
+### 9.5.2 依赖与更新
+
+预计算量$z$的有效期由其依赖决定：
+
+$$
+\operatorname{lifetime}(z)
+=
+\min_{d\in\operatorname{deps}(z)}
+\operatorname{lifetime}(d).
+$$ {#eq-9-3}
+
+时间步长变化时，时间系数重新计算。因为重算周期是每次`solve`调用，这些依赖由工具链自动处理，不需要（也不能）在NML里手写缓存失效逻辑。
+
+## 9.6 `equation`：装配与方程形成
+
+### 9.6.1 局部到全局
+
+设$A_e$为局部到全局映射（local-to-global map），局部矩阵和向量为$K_e$与$f_e$。全局装配为
+
+$$
+K=\sum_e A_e^{\mathsf T}K_eA_e,
+\qquad
+f=\sum_e A_e^{\mathsf T}f_e.
+$$ {#eq-9-4}
+
+NML只要求你声明$K$与$f$由哪些装配目标构成；遍历网格、调用单元核、累加贡献这三件事由后端生成。
+
+### 9.6.2 线性方程
+
+线性问题形成
+
+$$
+Kx=f.
+$$ {#eq-9-5}
+
+```nml
+equation
+  matrix = [S]
+  force = [F]
+end
+```
+
+### 9.6.3 含历史量的方程
+
+时间相关问题把历史量读进来参与组合。抛物型（Crank–Nicolson）算法，逐字取自标准库：
+
+```nml
+algorithm par
+  runtime(dt)
+  lumped = true
+  initial(U)
+  S::ten(2)
+  M::ten(2)
+  F::ten(1)
+  U::ten(1)
+
+  equation
+    read(unod, U)
+    matrix = [S]*dt/2+[M]
+    force = [F]*dt-[S*U]*dt/2+[M*U]
+  end
+
+  solution U
+    write(unod, U)
+  end
+end
+```
+
+对应离散系统
+
+$$
+\left(M+\frac{\Delta t}{2}K\right)U^{n+1}
+=
+\left(M-\frac{\Delta t}{2}K\right)U^{n}
++F\,\Delta t.
+$$ {#eq-9-6}
+
+`read(unod, U)`把上一层的解读进`U`，`[S*U]`是矩阵—向量积。这一行就是"历史量如何进入右端"的全部表达。
+
+### 9.6.4 约束处理
+
+将自由度分为自由部分$f$和受约束部分$c$。本质边界值为$x_c=g$时，自由方程为
+
+$$
+K_{ff}x_f=f_f-K_{fc}g.
+$$ {#eq-9-7}
+
+约束如何进入代数系统由`model`的`essential`属性决定，算法不需要（也无法）手写消元序列。
+
+## 9.7 `solution`：求解与更新
+
+`solution name`定义具名解更新阶段，`name`是解向量的局部名。
+
+### 9.7.1 线性解
+
+最简形式只有一行：
+
+```nml
+solution U
+  write(unod, U)
+end
+```
+
+`U`由求解器给出，算法只负责把它写回状态域。
+
+### 9.7.2 增量与更新
+
+需要增量时，在`solution`里写出更新公式：
+
+```nml
+solution W
+  read(unod(#state), u)
+  u = u + W
+  write(unod(#state), u)
+end
+```
+
+非线性问题在此处计算收敛度量、调整松弛因子、更新迭代计数：
+
+```nml
+solution u
+  read(unod, u1, du, gu)
+  ue = u - u1
+  if itn == 1
+    cc::state = 1.0
+  end
+  err = [ue; ue]
+  ue = ue * cc
+  u1 = u1 + ue
+  write(unod, u1, du, gu)
+end
+```
+
+### 9.7.3 `solution`与`unknown`
+
+`solution`是算法阶段关键字，阶段内的名称（`U`、`W`、`ue`）标识求解结果或增量。`formula`的`unknown`声明的是"要求解什么"，最终数值解保存在计算场的持久状态里。两者分属不同层次：前者是代数对象，后者是数学对象。
+
+## 9.8 线性求解器与矩阵性质
+
+求解器选择依赖矩阵结构。
+
+| 矩阵性质 | English term | 典型问题 | 常用方法 |
+|---|---|---|---|
+| 对称正定 | symmetric positive definite, SPD | Poisson、受约束扩散 | Cholesky、共轭梯度法 |
+| 对称不定 | symmetric indefinite | 混合约束、部分鞍点系统 | MINRES、块预条件 |
+| 非对称 | nonsymmetric | 对流—扩散、Navier–Stokes线性化 | GMRES、BiCGSTAB |
+| 鞍点 | saddle-point | Stokes、不可压缩流动 | Schur补与块预条件 |
+| 复值 | complex-valued | 时谐电磁、频域扩散 | 复值直接法或实部—虚部块方法 |
+
+求解器与预条件器的**具体选择属于后端配置，不是语言构造**——`equation`块只声明矩阵由谁构成，不指定用什么解它。这保持了算法层的目标无关性：同一份算法在Fortran后端与C后端上可以采用不同的求解器实现。
+
+## 9.9 持久状态：`unod`与`name::state`
+
+### 9.9.1 `unod`状态域
+
+`read(unod, ...)`和`write(unod, ...)`作用于计算场局部的持久状态，**不是外部文件I/O**：
+
+```nml
+read(unod, U1, V1, W1)
+write(unod, U, V, W)
+```
+
+裸`unod`等价于`unod(self)`：读写当前计算场自己的节点状态。跨计算场更新必须声明具名场端口并在`model`中绑定（§9.3.3）。
+
+历史状态边（history-state edge）表示
+
+$$
+h_n\longrightarrow (x_{n+1},h_{n+1}).
+$$ {#eq-9-8}
+
+`initial(...)`声明算法使用的持久历史入口：
+
+```nml
+initial(U1, V1, W1)
+```
+
+历史状态可以包含：上一时间层场；速度与加速度；多步方法所需的多个时间层；自适应步长控制量。
+
+### 9.9.2 具名持久标量`name::state`
+
+跨时间步的算法级标量（如自适应松弛因子）用`name::state`表达：
+
+```nml
+cc::state = 1.0
+```
+
+它是**算法级**的具名持久状态，与时间步相关而与积分点无关。
+
+### 9.9.3 三者的分工
+
+| 机制 | 粒度 | 位置 | 用途 |
+|---|---|---|---|
+| `unod` | 整个场的节点状态 | `algorithm` | 解、速度、加速度等场级历史 |
+| `name::state` | 单个标量 | `algorithm` | 自适应因子、迭代控制量 |
+| `mhs` | 每个积分点一份 | `formula` | 材料历史（应力、塑性应变等） |
+
+第三条与另外两条属于不同层次：`mhs`在公式层、`unod`与`name::state`在算法层。**算法持久状态不进公式层，材料历史不进算法层。** 把算法级标量写进`mhs`会得到按积分点复制的冗余存储；把材料历史放进`unod`会丢失积分点粒度。
+
+## 9.10 时间离散算法
+
+### 9.10.1 半离散系统
+
+一阶演化问题的空间半离散系统为
+
+$$
+M\dot x(t)+Kx(t)=f(t).
+$$ {#eq-9-9}
+
+### 9.10.2 $\theta$方法
+
+$\theta$方法（theta method）写为
+
+$$
+\left(\frac{M}{\Delta t}+\theta K\right)x_{n+1}
+=
+\left(\frac{M}{\Delta t}-(1-\theta)K\right)x_n
++\theta f_{n+1}+(1-\theta)f_n.
+$$ {#eq-9-10}
+
+$\theta=1$对应后向欧拉方法（backward Euler method），$\theta=1/2$对应Crank–Nicolson方法——§9.6.3的`par`就是$\theta=1/2$的实现。
+
+写成NML时，$\theta$作为算法内部的常数或`runtime`量出现；时间循环本身在`workflow`里，不在算法里。
+
+## 9.11 非线性算法
+
+一次牛顿步的实质是"重算方程 → 求解 → 更新 → 判收敛"。在v0.5里，重算由`workflow`反复调用`solve`驱动，公式侧靠`sample(..., layer = iterate)`让系数跟随迭代层（§7.9.6）。
+
+非线性自适应迭代算法`ellp`，逐字取自标准库（节选）：
+
+```nml
+algorithm ellp
+  runtime(time, dt)
+  initial(u1)
+  coef(u1)
+  S::ten(2)
+  M::ten(2)
+  F::ten(1)
+  u1::ten(1)               // 前一迭代解
+  ue::ten(1)               // 增量
+  du::ten(1)               // 前一迭代增量
+  gu::ten(1)               // 累积总位移
+
+  equation
+    read(unod, u1, du, gu)
+    matrix = [S]
+    force = [F] + [S*u1]
+  end
+
+  solution u
+    read(unod, u1, du, gu)
+    ue = u - u1
+    if itn == 1
+      cc::state = 1.0
+    end
+    if itn > 1
+      aa = [ue; ue]
+      ab = [ue; du]
+      bb = [du; du]
+      rab = sqrt(aa) * sqrt(bb)
+      if ab > 0.5*rab
+        cc = cc * 2.0
+      end
+    end
+    if cc > 1.0
+      cc = 1.0
+    end
+    err = [ue; ue]
+    ue = ue * cc
+    u1 = u1 + ue
+    ul = [u1; u1]
+
+    if err < 1.0e-8 || err < 1.0e-8*ul || itn > itnmax
+      nend = 1
+      itn = 1
+      du = 0.0
+    else
+      du = ue
+      itn = itn + 1
+    end
+    write(unod, u1, du, gu)
+  end
+end
+```
+
+值得注意的几处：
+
+- `cc::state`是具名持久标量，跨迭代保持自适应因子；
+- `itn`、`itnmax`、`nend`是运行期提供的迭代控制量，不是算法自己声明的局部量；
+- 收敛判据写在这里，但"是否继续迭代"由`workflow`读`nend`决定——算法只报告状态，不发起下一轮。
+
+### 9.11.1 收敛度量
+
+相对残量（relative residual）可以定义为
+
+$$
+\rho_k=
+\frac{\|R(x^{(k)})\|}
+{\max(\|R(x^{(0)})\|,\varepsilon)}.
+$$ {#eq-9-11}
+
+相对增量（relative increment）可以定义为
+
+$$
+\delta_k=
+\frac{\|\Delta x^{(k)}\|}
+{\max(\|x^{(k)}\|,x_{\mathrm{scale}})}.
+$$ {#eq-9-12}
+
+算法计算这些量，执行流程决定继续迭代、接受当前状态或调整策略。
+
+## 9.12 二阶动力学算法
+
+结构动力学半离散系统为
+
+$$
+M\ddot x+C\dot x+Kx=f.
+$$ {#eq-9-13}
+
+Newmark方法保存位移、速度和加速度历史。更新关系为
+
+$$
+x_{n+1}=x_n+\Delta t\,v_n
++\Delta t^2\left[\left(\frac12-\beta\right)a_n+\beta a_{n+1}\right],
+$$ {#eq-9-14}
+
+$$
+v_{n+1}=v_n+\Delta t\left[(1-\gamma)a_n+\gamma a_{n+1}\right].
+$$ {#eq-9-15}
+
+标准库的实现（§9.5的`precompute`即出自此处）：
+
+```nml
+equation
+  read(unod, U1, V1, W1)
+  matrix = [S] + [M]*a0 + [C]*a1
+  force = [F] + [M*U1]*a0 + [M*V1]*a2 + [M]*[W1]*a3
+        + [C*U1]*a1 + [C]*[V1]*a4 + [C]*[W1]*a5
+end
+
+solution U
+  read(unod, U1, V1, W1)
+  W = (U - U1)*a0 - V1*a2 - W1*a3
+  V = V1 + W*a7 + W1*a6
+  write(unod, U, V, W)
+end
+```
+
+`initial(U1, V1, W1)`声明三类历史量；有效刚度矩阵与有效载荷在`equation`阶段形成；三个量的更新关系全部写在`solution`里。
+
+这里能看到`precompute`的价值：`a0`…`a7`在`equation`与`solution`里都要用，如果没有共享位置，就得在两段各写一遍系数推导。
+
+## 9.13 材料历史与算法状态的分工
+
+路径相关材料在积分点维护历史量。v0.5的分工是：
+
+- **公式层**负责每积分点的材料历史：用`array`声明工作向量，用`read(mhs, ...)` / `write(mhs, ...)`读写（§7.16）；
+- **算法层**不参与材料历史事务——它只管场级状态（`unod`）与具名持久标量（`name::state`）。
+
+只`read`不`write`的公式不提交历史；同一单元语境下多个公式共享同一份`mhs`存储。这些规则由公式层的读写决定，算法无法也不应干预。
+
+这与早期设计（算法层显式执行"试算→收敛→提交"）不同：提交时机被下放到公式的读写语义里，算法因此不需要维护"提交屏障"这类概念。
+
+## 9.14 算法与执行流程的分工
+
+| 任务 | `algorithm` | `workflow` |
+|---|---:|---:|
+| 声明矩阵与右端由谁装配 | ✓ |  |
+| 计算解增量与状态更新 | ✓ |  |
+| 计算收敛度量 | ✓ |  |
+| 重复牛顿迭代 |  | ✓ |
+| 时间循环 |  | ✓ |
+| 多场求解顺序 |  | ✓ |
+| 结果输出 |  | ✓ |
+| 临时覆盖时间步长 |  | ✓ |
+
+`algorithm`描述一次确定的数值状态变换，`workflow`组织多次变换。
+
+这条边界是硬性的：`algorithm`里出现`start` / `solve`是非法写法。
+
+## 9.15 从算法到后端计划
+
+算法下译后形成阶段图（stage graph）：
+
+$$
+\texttt{precompute}
+\rightarrow
+\texttt{equation}
+\rightarrow
+\texttt{solution}.
+$$ {#eq-9-16}
+
+后端计划包含：
+
+- 单元核调用；
+- 装配循环；
+- 稀疏矩阵结构；
+- 约束处理；
+- 求解器配置；
+- 计算场更新；
+- 历史状态读写。
+
+因为装配是声明式的，后端在生成这些步骤时拥有完整的结构信息——这正是声明式写法相对命令式调用序列的主要收益。
+
+## 9.16 常见错误与排查（Common Errors and Troubleshooting）
+
+| 现象 | 原因 | 调整方法 |
+|---|---|---|
+| 写`$runtime.assemble(...)` | 装配是声明式的 | 改用`matrix = [S]` / `force = [F]` |
+| `algorithm`里出现`solve` | 调度越界 | 把调度放入`workflow` |
+| 方程阶段缺少右端 | 公式没有`load`贡献 | 检查公式槽位 |
+| SPD求解器用于鞍点系统 | 求解器与矩阵性质不相容 | 求解器属后端配置，按矩阵性质选 |
+| 只写`coef`不写`read` | 通道声明不隐含读取 | 补显式`read(unod, ...)` |
+| 历史状态数量不足 | 时间格式需要更多时间层 | 扩展`initial(...)`入口 |
+| 时间步变化后仍用旧系数 | 系数没进`precompute` | 把系数计算移入`precompute` |
+| `lumped`写在`model`里报错 | 工具链尚未落地模型级 | 写在`algorithm`块内 |
+| 材料历史写进`unod` | 粒度错配 | 材料历史走公式层`mhs` |
+| 材料历史提交顺序写进算法 | 该职责不在算法层 | 由公式的读写语义决定 |
+
+## 9.17 练习与项目（Exercises and Projects）
+
+1. 为Poisson问题编写包含方程与解更新的算法资源，并说明为什么不需要`precompute`。
+2. 推导非零本质边界消元后的自由方程。
+3. 为抛物型热传导算法列出历史状态，并指出`matrix`与`force`各由哪些贡献构成。
+4. 把$\theta$方法写成参数化算法，并说明$\theta=1/2$对应的离散系统。
+5. 为非线性扩散设计一次迭代步：公式侧用`sample`，算法侧用`cc::state`。
+6. 根据Stokes块矩阵结构说明求解器选择属于哪一层。
+7. 为Newmark方法列出位移、速度和加速度更新步骤，并指出哪些系数来自`precompute`。
+8. 说明`unod`、`name::state`与`mhs`三者的粒度与所处层次，各举一个只能用其中之一的例子。
+9. 说明为什么算法参数不由调用点传入，以及这条规则与第八章的场端口规则是何关系。
+
+## 9.18 学习检查表（Learning Checklist）
+
+- [ ] 我能声明算法属性、类型声明、持久化入口与场端口。
+- [ ] 我能区分`precompute`、`equation`与`solution`。
+- [ ] 我能用声明式写法表达矩阵与右端的构成。
+- [ ] 我能说明局部贡献到全局方程的装配由谁生成。
+- [ ] 我能根据矩阵性质讨论求解器选择，并知道它属于哪一层。
+- [ ] 我能组织历史状态与时间离散系数。
+- [ ] 我能表达一次牛顿更新与一次Newmark更新。
+- [ ] 我能区分`unod`、`name::state`与`mhs`。
+- [ ] 我能说明`algorithm`与`workflow`的职责边界。
+
+## 9.19 本章小结（Chapter Summary）
+
+`algorithm`把局部公式贡献转换为全局代数状态变换。属性`lumped`与`domain`控制离散与积分域选择，`runtime`、`initial`、`coef`声明数据来源与持久化入口，`precompute`准备可复用系数，`equation`声明矩阵与右端的构成，`solution`计算增量并更新状态。装配是声明式的——后端据此生成单元核调用与装配循环。线性、非线性、一阶时间和二阶动力学问题共享这一阶段结构。持久状态分三层：`unod`管场级历史，`name::state`管算法级标量，`mhs`管每积分点的材料历史，三者分属不同层次且不可互换。`algorithm`描述单次数值变换，`workflow`将在下一章把这些变换组织为时间循环、非线性循环和多场调度。

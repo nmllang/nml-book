@@ -1,0 +1,31 @@
+# 篇章导读（Part Guide） {#part-1}
+
+第一篇建立数值PDE建模的共同起点。读者从物理场、计算区域和边界条件出发，依次学习强形式（strong form）、函数空间（function space）、弱形式（weak form）和第一个NML程序。
+
+学习路径为：
+
+```text
+第1章 数值PDE求解器的组成
+  → 第2章 Poisson方程与第一个NML程序
+  → 第3章 边界条件与函数空间
+  → 第4章 弱形式、变分原理与加权余量法
+```
+
+本篇完成后，读者能够从一个二阶边值问题写出数学模型，选择试探空间（trial space）与检验空间（test space），完成分部积分（integration by parts），并把积分项映射到NML的`stif`与`load`贡献槽。
+
+## 核心术语（Core Terms）
+
+| 中文术语 | English | 学习作用 |
+|---|---|---|
+| 偏微分方程 | partial differential equation | 描述空间与时间中的场关系 |
+| 强形式 | strong form | 表达区域方程和边界条件 |
+| 弱形式 | weak form | 表达积分形式与检验函数关系 |
+| 函数空间 | function space | 规定场的正则性与边界行为 |
+| 本质边界条件 | essential boundary condition | 约束试探空间或离散自由度 |
+| 自然边界条件 | natural boundary condition | 进入边界积分贡献 |
+| 加权余量法 | weighted residual method | 建立强形式到弱形式的路径 |
+| Galerkin方法 | Galerkin method | 统一试探空间与检验空间 |
+| 计算场 | computational field | NML的一等求解对象：未知量+算法+公式 |
+| 公式 | formula | 承载弱形式贡献的资源 |
+| 贡献槽 | contribution slot | `mass`/`damp`/`stif`/`load`四个落点 |
+| 端口 | port | 公式读取其他计算场的通道，写作`#name` |

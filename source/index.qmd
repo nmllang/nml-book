@@ -1,0 +1,84 @@
+## 前言（Preface）
+
+偏微分方程把几何、材料、载荷、边界与演化规律连接为数学模型。数值求解器继续把数学模型转换为离散空间、代数系统和计算结果。NML为这条路径提供一套面向数值PDE的建模语言，使研究者能够在源程序中同时表达数学形式、计算资源、数值算法和执行流程。
+
+本书围绕“学会建模、理解求解、掌握生成、开展应用”组织内容。第一篇从Poisson方程进入NML。第二篇讲解NML的资源体系。第三篇建立有限元离散与求解算法。第四篇展开典型方程与多物理场项目。附录A—F提供语法、类型、练习、迁移、项目与索引资料。
+
+全书采用中文主述与英文术语标注相结合的方式。每章设置学习目标、核心概念、数学推导、NML示例、实践任务和小结。读者可以沿完整路线学习，也可以按照应用方向与开发方向选读。
+
+## 内容提要（Synopsis）
+
+本书系统介绍Numerical PDE Modeling Language（NML）的理论、语法、数值基础、编译实现和工程应用。全书从偏微分方程的强形式、边界条件、函数空间与弱形式出发，建立`formula`、`model`、`algorithm`、`workflow`四类领域资源，并以`function`作为通用程序单位，讲解类型、形状、计算场端口、依赖图、有限元空间、几何映射、数值积分、单元核、全局装配、线性与非线性求解、时间离散和多物理场耦合。应用部分覆盖热传导、线弹性、动力学、不可压缩流动、输运、时谐电磁和热—力耦合。
+
+**关键词（Keywords）：** NML；偏微分方程（partial differential equation）；有限单元法（finite element method）；弱形式（weak form）；多物理场（multiphysics）；代码生成（code generation）；科学计算（scientific computing）
+
+## Abstract
+
+This book presents the theory and practice of the Numerical PDE Modeling Language (NML). It develops a complete learning path from strong forms, boundary conditions, function spaces, and weak forms to a four-layer language architecture built around `form`, `model`, `algorithm`, and `workflow`. The numerical chapters cover finite element spaces, geometric mappings, quadrature, element kernels, global assembly, linear and nonlinear solution methods, time discretization, and multiphysics coupling. Application chapters address heat conduction, elasticity, dynamics, incompressible flow, transport, time-harmonic electromagnetics, and thermo-mechanical coupling. Appendices A–F provide syntax, types, exercises, migration guidance, project references, terminology, and subject indexes.
+
+**Keywords:** NML; partial differential equation; finite element method; weak form; multiphysics; code generation; scientific computing
+
+## 本书导读（Reader's Guide）
+
+《Numerical PDE Modeling Language/NML：理论与实践》面向希望系统掌握偏微分方程数值建模、有限元离散、求解流程组织和原生程序生成的读者。本书以数学问题为起点，以NML源程序为表达载体，以可执行数值求解器为学习成果，形成“数学—语言—数值—编译—应用—扩展”的完整路径。
+
+本书适合高年级本科生、研究生、科学计算工程师、数值软件开发者和领域建模人员。读者具备微积分、线性代数和常微分方程基础后即可进入第一篇。具备偏微分方程、有限元方法或编程经验的读者可以直接选择专题路径。
+
+### 学习成果（Learning Outcomes）
+
+完成全书学习后，读者能够：
+
+1. 从偏微分方程（partial differential equation, PDE）建立强形式（strong form）、函数空间（function space）和弱形式（weak form）；
+2. 使用`formula`、`model`、`algorithm`、`workflow`和`function`组织完整NML项目；
+3. 使用`unknown`、`material`、`parameter`、`sample`、`runtime`和带`#`的端口表达未知量、材料性质、参数与外部场的关系；
+4. 解释参考域（reference domain）、几何映射（geometric mapping）、数值积分（numerical quadrature）和全局装配（global assembly）；
+5. 组织线性求解、非线性迭代、时间推进与多物理场耦合；
+6. 建立热传导、固体力学、流动、输运、电磁场和热—力耦合模型；
+
+### 三条阅读路径（Learning Paths）
+
+#### 入门路径（Foundation Path）
+
+按第一篇至第四篇顺序阅读。每章依次完成学习目标、数学推导、NML示例、练习和项目任务。这条路径适合首次系统学习数值PDE建模语言的读者。
+
+#### 应用路径（Application Path）
+
+先阅读@sec-ch1–@sec-ch11，再根据问题类型进入@sec-ch17–@sec-ch21。附录C提供练习提示与项目任务，附录E提供六类标准项目。
+
+#### 开发路径（Language Engineering Path）
+
+先阅读@sec-ch5–@sec-ch11。附录A、B、D、F提供语法、类型、迁移和术语资料。
+
+### 阅读与实践约定（Study Conventions）
+
+- 中文专业术语首次出现时附英文名称，后续采用稳定中文名称。
+- NML保留字与源代码使用等宽字体。
+- `domain`表示数学积分域（mathematical integration domain）。
+- `cell`表示网格中的最高维实体（top-dimensional mesh entity）。
+- `formula name : domain`声明域公式；运行时在各个最高维`cell`上计算局部贡献。
+- `unknown(...)`声明当前公式求解的未知量；端口`#port(...)`接收已计算完成的外部计算场的分量。
+- `material(...)`声明材料性质，`parameter(...)`声明固定的模型参数。
+- `unod`与`mhs`保存持久状态：`unod`是计算场的历史，`mhs`是材料历史。
+- 强形式、弱形式、离散系统和求解流程使用各自对应的数学与程序表示。
+
+## 全书结构（Book Map）
+
+| 篇 | 中文主题 | English Theme | 章节 | 学习主线 |
+|---|---|---|---|---|
+| 第一篇 | 入门：从PDE到第一个NML程序 | Foundations: From PDEs to the First NML Program | @sec-ch1–@sec-ch4 | PDE、边界条件、函数空间、弱形式 |
+| 第二篇 | 语言：掌握NML资源体系 | Language: Mastering the NML Resource Model | @sec-ch5–@sec-ch11 | 四类领域资源与横向资源 |
+| 第三篇 | 数值：从弱形式到离散求解器 | Numerics: From Weak Forms to Discrete Solvers | @sec-ch12–@sec-ch16 | 有限元、积分、单元核、装配与求解 |
+| 第四篇 | 应用：从典型方程到多物理场 | Applications: From Canonical PDEs to Multiphysics | @sec-ch17–@sec-ch21 | 热、固、流、电磁与热—力耦合 |
+| 附录 | 速查、练习、迁移与索引 | Reference, Exercises, Migration, and Indexes | 附录A—F | 语法、类型、任务、迁移、项目与索引 |
+
+### 全书学习循环（Learning Cycle）
+
+```text
+数学问题
+  → 强形式与边界条件
+  → 函数空间与弱形式
+  → NML资源与计算场
+  → 有限元离散与代数系统
+```
+
+每一篇都沿用这条主线，并逐步增加新的数学对象、语言结构、数值方法和工程任务。

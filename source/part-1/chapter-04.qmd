@@ -1,0 +1,664 @@
+# 第四章 弱形式（Weak Form）、变分原理（Variational Principle）与加权余量法（Method of Weighted Residuals） {#sec-ch4}
+
+## 本章学习目标（Learning Objectives）
+
+完成本章后，读者能够：
+
+1. 从强形式系统推导弱形式；
+2. 说明加权余量法与Galerkin方法的关系；
+3. 正确处理分部积分产生的边界项；
+4. 区分双线性型、线性泛函和半线性型；
+5. 说明对称扩散问题的能量泛函与最小化原理；
+6. 使用连续性、强制性和inf-sup条件判断典型问题的适定性；
+7. 推导非自伴、非线性、混合和界面问题的弱形式；
+8. 把数学弱形式映射为NML `formula`的四个贡献槽。
+
+## 4.1 为什么使用弱形式
+
+许多二阶PDE在强形式中包含二阶空间导数。经典解（classical solution）需要足够高的光滑性。弱形式把一部分导数从未知函数转移到检验函数，使问题可以在Sobolev空间中表达。
+
+弱形式具有四个重要作用：
+
+1. 降低未知函数所需的导数阶数；
+2. 以积分形式容纳分片材料与低正则数据；
+3. 清晰呈现自然边界条件和界面通量；
+4. 为有限元离散提供直接起点。
+
+弱形式是一条数学等式。NML的`formula`是承载弱形式贡献的语言构造：一个公式把弱形式的每一个积分项写进`mass`、`damp`、`stif`、`load`四个贡献槽之一，由算法决定它们如何装配成矩阵和向量。
+
+## 4.2 加权余量法
+
+### 4.2.1 残量
+
+考虑强形式
+
+$$
+\mathcal L(u)=f
+\quad \text{in }\Omega.
+$$ {#eq-4-1}
+
+用近似函数$u_h$代入后定义残量（residual）
+
+$$
+R(u_h)=\mathcal L(u_h)-f.
+$$ {#eq-4-2}
+
+加权余量法要求残量对一组选定权函数（weighting functions）正交：
+
+$$
+\int_\Omega w_iR(u_h)\,\mathrm d\Omega=0,
+\qquad i=1,\ldots,n.
+$$ {#eq-4-3}
+
+权函数的选择产生不同方法。
+
+| 方法 | English term | 权函数选择 |
+|---|---|---|
+| Galerkin方法 | Galerkin method | 权函数与试验空间基函数相同 |
+| Petrov–Galerkin方法 | Petrov–Galerkin method | 检验空间与试验空间不同 |
+| 配点法 | collocation method | 权函数对应点值条件 |
+| 最小二乘法 | least-squares method | 由残量平方最小化得到权函数 |
+| 子域法 | subdomain method | 权函数为子域示性函数 |
+
+有限元方法常采用Galerkin或Petrov–Galerkin框架。
+
+### 4.2.2 试验与检验角色
+
+试验函数承载未知系数，检验函数用于提出方程。离散试验函数写为
+
+$$
+u_h=\sum_{j=1}^{n}U_j\phi_j.
+$$ {#eq-4-4}
+
+检验函数取$v_h=\phi_i$时，每个$i$产生一条离散方程。矩阵列对应试验索引$j$，矩阵行对应检验索引$i$。
+
+这个"行检验、列试验"的约定直接决定NML弱形式配对`[a; b]`的书写顺序：分号左侧是试验角色，右侧是检验角色。写反了得到的是转置矩阵。
+
+## 4.3 Green公式与分部积分
+
+### 4.3.1 标量扩散恒等式
+
+设通量（flux）
+
+$$
+\boldsymbol q=k\nabla u.
+$$ {#eq-4-5}
+
+散度定理（divergence theorem）给出
+
+$$
+\int_\Omega \nabla\cdot(v\boldsymbol q)\,\mathrm d\Omega
+=
+\int_{\partial\Omega}v\boldsymbol q\cdot\boldsymbol n\,\mathrm d\Gamma.
+$$ {#eq-4-6}
+
+展开乘积导数：
+
+$$
+\nabla\cdot(v\boldsymbol q)
+=
+\nabla v\cdot\boldsymbol q
++v\nabla\cdot\boldsymbol q.
+$$ {#eq-4-7}
+
+由此得到
+
+$$
+-\int_\Omega v\nabla\cdot(k\nabla u)\,\mathrm d\Omega
+=
+\int_\Omega k\nabla u\cdot\nabla v\,\mathrm d\Omega
+-
+\int_{\partial\Omega}v\,k\nabla u\cdot\boldsymbol n\,\mathrm d\Gamma.
+$$ {#eq-4-8}
+
+@eq-4-8把未知函数的二阶导数转换为一阶导数，并产生边界积分。
+
+### 4.3.2 向量场恒等式
+
+线弹性中，应力张量（stress tensor）$\boldsymbol\sigma$满足平衡方程
+
+$$
+-\nabla\cdot\boldsymbol\sigma=\boldsymbol b.
+$$ {#eq-4-9}
+
+用虚位移（virtual displacement）$\boldsymbol v$检验并分部积分：
+
+$$
+\int_\Omega
+\boldsymbol\varepsilon(\boldsymbol v):\boldsymbol\sigma(\boldsymbol u)
+\,\mathrm d\Omega
+=
+\int_\Omega\boldsymbol v\cdot\boldsymbol b\,\mathrm d\Omega
++
+\int_{\Gamma_N}\boldsymbol v\cdot\overline{\boldsymbol t}\,\mathrm d\Gamma,
+$$ {#eq-4-10}
+
+其中$\boldsymbol\varepsilon(\boldsymbol v)$为对称梯度（symmetric gradient），$\overline{\boldsymbol t}$为给定表面力（prescribed traction）。
+
+## 4.4 带混合边界的Poisson问题
+
+考虑边界分区
+
+$$
+\partial\Omega=\overline{\Gamma_D\cup\Gamma_N},
+\qquad
+\Gamma_D\cap\Gamma_N=\varnothing.
+$$ {#eq-4-11}
+
+强形式为
+
+$$
+-\nabla\cdot(k\nabla u)=f
+\quad \text{in }\Omega,
+$$ {#eq-4-12}
+
+$$
+u=g_D
+\quad \text{on }\Gamma_D,
+$$ {#eq-4-13}
+
+$$
+k\nabla u\cdot\boldsymbol n=g_N
+\quad \text{on }\Gamma_N.
+$$ {#eq-4-14}
+
+定义仿射试验空间（affine trial space）
+
+$$
+V_g=\{w\in H^1(\Omega):\gamma w=g_D\text{ on }\Gamma_D\},
+$$ {#eq-4-15}
+
+以及齐次检验空间
+
+$$
+V_0=\{v\in H^1(\Omega):\gamma v=0\text{ on }\Gamma_D\}.
+$$ {#eq-4-16}
+
+用$v\in V_0$检验@eq-4-12并使用@eq-4-8：
+
+$$
+\int_\Omega k\nabla u\cdot\nabla v\,\mathrm d\Omega
+-
+\int_{\partial\Omega}v\,k\nabla u\cdot\boldsymbol n\,\mathrm d\Gamma
+=
+\int_\Omega fv\,\mathrm d\Omega.
+$$ {#eq-4-17}
+
+检验函数在$\Gamma_D$上为零。Neumann数据代入$\Gamma_N$上的边界项，得到：求$u\in V_g$，使任意$v\in V_0$满足
+
+$$
+\int_\Omega k\nabla u\cdot\nabla v\,\mathrm d\Omega
+=
+\int_\Omega fv\,\mathrm d\Omega
++
+\int_{\Gamma_N}g_Nv\,\mathrm d\Gamma.
+$$ {#eq-4-18}
+
+@eq-4-18中，Dirichlet条件进入试验空间，Neumann条件进入线性泛函。
+
+@eq-4-18的三个积分项各自有明确的落点：左端是`stif`，右端第一项是域公式的`load`，右端第二项是边界公式的`load`。这是NML把数学结构搬进源程序的基本方式。
+
+## 4.5 Robin边界条件进入弱形式
+
+在$\Gamma_R$上给定
+
+$$
+k\nabla u\cdot\boldsymbol n+\beta u=r.
+$$ {#eq-4-19}
+
+于是
+
+$$
+k\nabla u\cdot\boldsymbol n=r-\beta u.
+$$ {#eq-4-20}
+
+代入边界项后得到
+
+$$
+\int_\Omega k\nabla u\cdot\nabla v\,\mathrm d\Omega
++
+\int_{\Gamma_R}\beta uv\,\mathrm d\Gamma
+=
+\int_\Omega fv\,\mathrm d\Omega
++
+\int_{\Gamma_N}g_Nv\,\mathrm d\Gamma
++
+\int_{\Gamma_R}rv\,\mathrm d\Gamma.
+$$ {#eq-4-21}
+
+Robin条件同时产生边界双线性型和边界线性泛函。
+
+NML用独立的边界公式表达这两项：
+
+```nml
+formula robin : boundary
+  coor(s)
+  unknown(u)
+  parameter(beta = 1.0, r = 0.0)
+
+  stif = beta * [u; u]
+  load = r * [u]
+end
+```
+
+`: boundary`把公式标记为边界公式，在后一维的边界单元上积分。`coor(s)`只声明一个坐标——边界的局部参数坐标是一维的。邻域物理坐标若要用，按`coor(x, y, source = parent)`追加，它不取代局部坐标声明。
+
+边界公式与域公式装配进**同一个**代数系统，所以Robin的`stif`与域内的扩散`stif`是相加关系，而不是两个独立问题。
+
+## 4.6 抽象弱形式
+
+线性变分问题可以写为：给定Hilbert空间（Hilbert space）$V$，求$u\in V$，使
+
+$$
+a(u,v)=\ell(v)
+\qquad \forall v\in V.
+$$ {#eq-4-22}
+
+### 4.6.1 连续性
+
+双线性型$a:V\times V\rightarrow\mathbb R$满足连续性（continuity），若存在$M>0$使
+
+$$
+|a(w,v)|\le M\|w\|_V\|v\|_V
+\qquad \forall w,v\in V.
+$$ {#eq-4-23}
+
+线性泛函$\ell\in V'$满足
+
+$$
+|\ell(v)|\le C_\ell\|v\|_V.
+$$ {#eq-4-24}
+
+### 4.6.2 强制性
+
+双线性型满足强制性（coercivity），若存在$\alpha>0$使
+
+$$
+a(v,v)\ge\alpha\|v\|_V^2
+\qquad \forall v\in V.
+$$ {#eq-4-25}
+
+对$V=H_0^1(\Omega)$和$k\ge k_0>0$，Poisson双线性型满足
+
+$$
+a(v,v)=\int_\Omega k|\nabla v|^2\,\mathrm d\Omega
+\ge k_0|v|_{H^1}^2.
+$$ {#eq-4-26}
+
+Poincaré不等式把梯度半范与$H^1$范数连接起来。
+
+### 4.6.3 Lax–Milgram定理
+
+Lax–Milgram定理（Lax–Milgram theorem）说明：当$a$连续且强制，$\ell$连续时，问题（4-22）存在唯一解，并满足稳定性估计
+
+$$
+\|u\|_V\le\frac{1}{\alpha}\|\ell\|_{V'}.
+$$ {#eq-4-27}
+
+该定理为Poisson、扩散和受约束线弹性问题提供基本适定性框架。
+
+## 4.7 变分原理与能量最小化
+
+当$a$对称且强制时，定义能量泛函（energy functional）
+
+$$
+\Pi(w)=\frac12a(w,w)-\ell(w).
+$$ {#eq-4-28}
+
+对任意方向$v\in V$，一阶变分（first variation）为
+
+$$
+\delta\Pi(w;v)
+=
+\left.\frac{\mathrm d}{\mathrm d\varepsilon}
+\Pi(w+\varepsilon v)
+\right|_{\varepsilon=0}
+=a(w,v)-\ell(v).
+$$ {#eq-4-29}
+
+驻值条件$\delta\Pi(u;v)=0$给出弱形@eq-4-22。强制性使$\Pi$严格凸（strictly convex），解$u$成为唯一极小点。
+
+对Poisson问题，能量泛函为
+
+$$
+\Pi(w)=
+\frac12\int_\Omega k|\nabla w|^2\,\mathrm d\Omega
+-
+\int_\Omega fw\,\mathrm d\Omega
+-
+\int_{\Gamma_N}g_Nw\,\mathrm d\Gamma.
+$$ {#eq-4-30}
+
+线弹性中的总势能原理（principle of minimum total potential energy）具有相同结构。
+
+## 4.8 Galerkin离散与误差结构
+
+选择有限维保形子空间$V_h\subset V$。Galerkin离散问题为：求$u_h\in V_h$，使
+
+$$
+a(u_h,v_h)=\ell(v_h)
+\qquad \forall v_h\in V_h.
+$$ {#eq-4-31}
+
+连续解$u$与离散解$u_h$满足Galerkin正交性（Galerkin orthogonality）
+
+$$
+a(u-u_h,v_h)=0
+\qquad \forall v_h\in V_h.
+$$ {#eq-4-32}
+
+若$a$连续且强制，Céa引理（Céa's lemma）给出
+
+$$
+\|u-u_h\|_V
+\le
+\frac{M}{\alpha}
+\inf_{w_h\in V_h}\|u-w_h\|_V.
+$$ {#eq-4-33}
+
+该估计说明Galerkin误差受有限元空间最佳逼近误差控制。
+
+## 4.9 非自伴问题
+
+对流—扩散方程（advection–diffusion equation）为
+
+$$
+-\nabla\cdot(k\nabla u)
++\boldsymbol b\cdot\nabla u
++cu=f.
+$$ {#eq-4-34}
+
+其弱形式包含对流项
+
+$$
+\int_\Omega (\boldsymbol b\cdot\nabla u)v\,\mathrm d\Omega.
+$$ {#eq-4-35}
+
+该项通常产生非对称矩阵（nonsymmetric matrix）。适定性分析可以使用Gårding不等式（Gårding inequality）、inf-sup条件或问题特定稳定性估计。对流占优时，Petrov–Galerkin方法、SUPG稳定化（streamline-upwind/Petrov–Galerkin stabilization）或间断Galerkin方法（discontinuous Galerkin method）可以改善离散稳定性。
+
+在NML里，对流项与扩散项写进**同一个**`stif`槽：
+
+```nml
+formula advdiff : domain
+  coor(x, y)
+  unknown(u)
+  material(ek = 1.0)
+  parameter(bx = 1.0, by = 0.0, c = 0.0, f = 0.0)
+
+  vol = vol.xy()
+  dif = ek * vol * ([u/x; u/x] + [u/y; u/y])
+  adv = vol * (bx * [u/x; u] + by * [u/y; u])
+  rea = c * vol * [u; u]
+  stif = dif + adv + rea
+  load = f * vol * [u]
+end
+```
+
+三项先起名再相加，不只是为了好看：换行在NML里是项分隔符，行首续行运算符并不合法，跨行必须落在括号内部。给中间量命名是表达复杂弱形式的常规做法。
+
+`[u/x; u]`是对称性被打破的配对：左侧取试验函数的导数，右侧取检验函数本身。这正是非自伴项在语言里的形态——矩阵不再对称不是bug，而是数学事实。
+
+## 4.10 非线性弱形式
+
+考虑非线性扩散问题
+
+$$
+-\nabla\cdot(k(u)\nabla u)=f.
+$$ {#eq-4-36}
+
+定义残量形式（residual form）
+
+$$
+R(u;v)=
+\int_\Omega k(u)\nabla u\cdot\nabla v\,\mathrm d\Omega
+-
+\int_\Omega fv\,\mathrm d\Omega.
+$$ {#eq-4-37}
+
+弱问题为：求$u\in V$，使
+
+$$
+R(u;v)=0
+\qquad \forall v\in V.
+$$ {#eq-4-38}
+
+Newton法需要关于增量$\delta u$的雅可比形式（Jacobian form）
+
+$$
+J(u;\delta u,v)
+=
+\left.\frac{\mathrm d}{\mathrm d\varepsilon}
+R(u+\varepsilon\delta u;v)
+\right|_{\varepsilon=0}.
+$$ {#eq-4-39}
+
+展开得到
+
+$$
+J(u;\delta u,v)=
+\int_\Omega
+k(u)\nabla\delta u\cdot\nabla v
+\,\mathrm d\Omega
++
+\int_\Omega
+k'(u)\delta u\nabla u\cdot\nabla v
+\,\mathrm d\Omega.
+$$ {#eq-4-40}
+
+**NML不为残量和雅可比单独设立贡献槽。** 公式仍然只填`mass`/`damp`/`stif`/`load`四个槽，非线性通过"系数依赖当前场值"来表达：用`sample`把当前迭代的场值取进来，系数就随之成为场值的函数。
+
+```nml
+formula nonlinear_diffusion : domain
+  coor(x, y)
+  unknown(u)
+  material(ek0 = 1.0, beta = 1.0)
+  parameter(f = 0.0)
+  sample(un <- u, layer = iterate)
+
+  ek = ek0 * (1.0 + beta * un * un)
+  vol = vol.xy()
+  stif = ek * vol * ([u/x; u/x] + [u/y; u/y])
+  load = f * vol * [u]
+end
+```
+
+`sample(un <- u, layer = iterate)`把当前非线性迭代的$u$值取为`un`，于是`ek`成为$k(u)$。这样写出的`stif`就是@eq-4-37的第一项，而@eq-4-40的雅可比由算法侧的Newton框架按数值或符号方式处理——**迭代策略属于`algorithm`与`workflow`，不属于公式**。@sec-ch9与@sec-ch16展开这一点。
+
+`layer`的三个候选值语义不同，不得互换：`iterate`是当前迭代值（每轮可更新），`previous`是本时间步开始前的上一层值，`committed`是最近一次收敛并接受的值。省略`layer`时的默认层由后端专用规范声明，涉及非线性或历史的公式应当显式写出。
+
+## 4.11 混合弱形式
+
+### 4.11.1 Stokes问题
+
+Stokes强形式为
+
+$$
+-\nu\Delta\boldsymbol u+\nabla p=\boldsymbol f,
+\qquad
+\nabla\cdot\boldsymbol u=0.
+$$ {#eq-4-41}
+
+取速度空间$V$和压力空间$Q$。弱形式为：求$(\boldsymbol u,p)\in V\times Q$，使任意$(\boldsymbol v,q)\in V_0\times Q$满足
+
+$$
+\nu\int_\Omega\nabla\boldsymbol u:\nabla\boldsymbol v\,\mathrm d\Omega
+-
+\int_\Omega p\nabla\cdot\boldsymbol v\,\mathrm d\Omega
+=
+\int_\Omega\boldsymbol f\cdot\boldsymbol v\,\mathrm d\Omega,
+$$ {#eq-4-42}
+
+$$
+\int_\Omega q\nabla\cdot\boldsymbol u\,\mathrm d\Omega=0.
+$$ {#eq-4-43}
+
+混合问题的稳定性由连续与离散inf-sup条件控制。速度与压力的有限元组合需要满足相应条件或配合一致稳定化。
+
+### 4.11.2 鞍点结构
+
+离散系统具有块矩阵（block matrix）结构
+
+$$
+\begin{bmatrix}
+A & B^{\mathsf T}\\
+B & 0
+\end{bmatrix}
+\begin{bmatrix}
+\boldsymbol U\\
+\boldsymbol P
+\end{bmatrix}
+=
+\begin{bmatrix}
+\boldsymbol F\\
+\boldsymbol 0
+\end{bmatrix}.
+$$ {#eq-4-44}
+
+该系统称为鞍点系统（saddle-point system）。求解器和预条件器需要利用其块结构。
+
+多未知量时贡献槽要指明方向。压力$p$没有时间导数项，质量为零是物理事实而非省略，写`mass(u, v) = rou * vol`就是"给$u$、$v$各一份，其余为零"。
+
+## 4.12 界面弱形式
+
+分片材料扩散问题具有
+
+$$
+-\nabla\cdot(k_i\nabla u_i)=f_i
+\quad \text{in }\Omega_i,
+\qquad i=1,2.
+$$ {#eq-4-45}
+
+若采用整体$H^1$保形空间，场值连续由空间结构表达。通量连续通过两个子区域的分部积分和界面法向约定进入整体弱形式。
+
+若采用分片空间（broken space），界面项可用跳跃（jump）和平均（average）表达。典型记号为
+
+$$
+\llbracket u\rrbracket=u_1-u_2,
+\qquad
+\{\!\{\boldsymbol q\}\!\}
+=\frac12(\boldsymbol q_1+\boldsymbol q_2).
+$$ {#eq-4-46}
+
+NML用`formula ... : interface`表达内部界面积分：
+
+```nml
+formula diffusion_interface : interface
+  unknown(u)
+  parameter(penalty = 10.0)
+  // jump、average、两侧迹和法向贡献
+end
+```
+
+界面公式需要明确两侧场值、两侧法向、材料分区和积分方向。
+
+## 4.13 复值弱形式
+
+时谐扩散或电磁问题使用复值空间。设时间因子采用$e^{+i\omega t}$，复值弱形式可写为
+
+$$
+a(u,v)=
+\int_\Omega
+k\nabla u\cdot\nabla\overline v
+\,\mathrm d\Omega
++i\omega
+\int_\Omega c\,u\overline v\,\mathrm d\Omega.
+$$ {#eq-4-47}
+
+其中$\overline v$为复共轭（complex conjugate）。时间因子、共轭位置和材料参数共同决定实部与虚部的符号。
+
+**v0.5的处理路线是实部—虚部拆分，不是复未知量。** 复数标量写成`|re; im|`，未知量与坐标变量仍为实值，于是@eq-4-47展开成实部与虚部两套实方程，由同一个计算场承载。@sec-ch20系统展开这条路线，并说明它与"直接用复数类型"的差异。
+
+## 4.14 数学形式到NML贡献
+
+| 数学对象 | English term | NML贡献槽 |
+|---|---|---|
+| $\int\rho c\,u\,w$ | mass form | `mass` |
+| $\int c\,\dot u\,w$的一阶动态贡献 | damping form | `damp` |
+| $\int k\nabla u\cdot\nabla w$ | stiffness form | `stif` |
+| $\int f\,w$ | load functional | `load` |
+
+四个槽是**弱形式的双线性型与线性型**，不是矩阵对象。装配成什么矩阵、要不要组装质量矩阵、集中还是一致，都由`algorithm`决定——公式只负责把积分项放进正确的槽。
+
+`stif`是规范拼写，`stiffness`作为兼容别名仍可解析。本书一律写`stif`。
+
+### 4.14.1 线性扩散
+
+```nml
+formula diffusion : domain
+  coor(x, y)
+  unknown(u)
+  material(ek = 1.0)
+  parameter(f = 0.0)
+
+  vol = vol.xy()
+  stif = ek * vol * ([u/x; u/x] + [u/y; u/y])
+  load = f * vol * [u]
+end
+```
+
+`ek`是材料性质，`f`是模型参数，两者分属`material`与`parameter`。它们可以由同一个参数文件提供，但语义不同，不能因为来源相同就写在同一个声明里。
+
+### 4.14.2 依赖外部场的系数
+
+若扩散系数和源项由另一个计算场提供，当前公式用**端口**接收，端口名必须带`#`，端口内的分量参数不带：
+
+```nml
+formula field_dependent_diffusion(#mat_src(a), #load_src(f)) : domain
+  coor(x, y)
+  unknown(u)
+
+  vol = vol.xy()
+  stif = a * vol * ([u/x; u/x] + [u/y; u/y])
+  load = f * vol * [u]
+end
+```
+
+`a`与`f`在公式体内直接按名字读取——它们是端口里声明的分量。`model`在计算场绑定处把`#mat_src`与`#load_src`绑定到具体计算场，绑定可以是按位的`field_dependent_diffusion(#b, #a)`，也可以是具名的`field_dependent_diffusion(#mat_src = #b, #load_src = #a)`。具名形式下键与值都要带`#`。
+
+这条绑定关系就是NML的依赖边：它说明这个公式要读哪些计算场的哪些分量，也是多物理场耦合在语言里的唯一表达方式。
+
+## 4.15 推导检查表
+
+完成一个弱形式推导后，可以依次检查：
+
+1. 计算区域和边界分区是否完整；
+2. 未知场、试验空间和检验空间是否明确；
+3. 检验函数在本质边界上的迹是否正确；
+4. 分部积分的符号是否一致；
+5. 外法向方向是否明确；
+6. Neumann和Robin数据是否进入正确边界项；
+7. 每个积分项是否落进了正确的贡献槽；
+8. 弱形式配对`[a; b]`的试验—检验顺序是否与矩阵行列约定一致；
+9. 系数的正定性、连续性和量纲是否合理；
+10. 混合问题的空间组合是否满足稳定性条件；
+11. 公式里的`unknown`、`material`、`parameter`和端口是否与数学对象一致。
+
+## 4.16 常见错误与排查（Common Errors and Troubleshooting）
+
+| 现象 | 推导位置 | 检查方法 |
+|---|---|---|
+| Neumann项符号相反 | 分部积分与外法向定义 | 从散度定理逐行重写边界项 |
+| Dirichlet条件重复进入载荷 | 试验空间与约束处理 | 区分边界提升与自由度消元 |
+| Robin项遗漏刚度贡献 | 边界通量代入 | 将$r-\beta u$完整代入边界项 |
+| 矩阵行列角色交换 | 试验—检验配对 | `[a; b]`左侧试验、右侧检验 |
+| 非线性迭代不收敛 | 采样层选错 | 检查`sample(..., layer = ...)`取的是哪一层场值 |
+| 混合解出现振荡 | 离散inf-sup条件不足 | 调整空间组合或稳定化形式 |
+| 界面通量方向不一致 | 两侧法向约定 | 固定主侧、从侧和跳跃定义 |
+| 边界公式结果与域公式量级不符 | 局部坐标与父坐标混用 | 检查`coor(s)`局部声明与`source = parent`追加 |
+
+## 4.17 练习与项目（Exercises and Projects）
+
+1. 从强形式推导带Dirichlet、Neumann混合边界的Poisson弱形式。
+2. 推导Robin边界条件对应的边界双线性型和线性泛函，并写出边界公式。
+3. 证明Poisson双线性型在$H_0^1(\Omega)$上的连续性和强制性。
+4. 从能量泛函（4-30）计算一阶变分并恢复弱形式。
+5. 推导线弹性平衡方程的弱形式和总势能泛函。
+6. 推导对流—扩散方程的弱形式，指出非对称项落在`stif`的哪一部分。
+7. 对$k(u)=1+u^2$写出用`sample`表达的非线性扩散公式，并说明雅可比由哪一层负责。
+8. 推导Stokes速度—压力混合弱形式和块矩阵结构。
+9. 为分片材料扩散问题写出场连续与通量连续条件。
+10. 用端口`#mat_src(a)`编写一个从外部计算场读取扩散系数的公式，并在`model`里用具名形式完成绑定。
+
+## 4.18 本章小结（Chapter Summary）
+
+弱形式通过检验、积分和分部积分连接PDE强形式与有限元离散。加权余量法提供统一构造框架，Galerkin方法使用相容的试验空间与检验空间。连续性、强制性和inf-sup条件描述典型问题的适定性与稳定性。对称问题可以对应能量最小化，非自伴问题产生非对称形式，非线性问题用采样把系数变成场值的函数，混合问题产生块系统，界面问题需要明确跳跃、平均和法向约定。NML用`formula`承载这些数学贡献，用`mass`、`damp`、`stif`、`load`四个槽接收积分项，用`unknown`、`material`、`parameter`和带`#`的端口保持当前未知量、材料性质、给定参数和外部场的清晰分工。

@@ -1,0 +1,698 @@
+# 第十三章 几何映射（Geometric Mapping）、数值积分（Numerical Quadrature）与边界实体（Boundary Entity） {#sec-ch13}
+
+## 本章学习目标（Learning Objectives）
+
+完成本章后，读者能够：
+
+1. 从参考单元构造物理单元的几何映射；
+2. 计算Jacobian矩阵、行列式和物理梯度；
+3. 区分仿射映射、双线性映射和等参映射；
+4. 把参考域积分转换为积分点求和；
+5. 解释积分规则的维数、权重和精确度；
+6. 构造边界面参数化、迹、切向和外法向；
+7. 说明界面两侧方向与置换关系；
+8. 解释积分点与材料点状态的对应关系；
+9. 在NML中选择`quadrature`资源并编写边界公式，且每个弱形式项显式乘一次`vol`。
+
+## 13.1 参考域与物理域
+
+@sec-ch12在参考单元$\widehat K$上定义了节点、形函数和局部自由度。实际网格胞元$K$位于物理坐标空间。几何映射（geometric mapping）
+
+$$
+F_K:\widehat K\longrightarrow K,
+\qquad
+\boldsymbol x=F_K(\widehat{\boldsymbol x})
+$$ {#eq-13-1}
+
+把参考坐标$\widehat{\boldsymbol x}$转换为物理坐标$\boldsymbol x$。
+
+几何映射承担三项任务：
+
+- 生成物理位置；
+- 把参考导数变换为物理导数；
+- 把参考测度变换为物理测度。
+
+因此，有限元局部计算可以理解为
+
+$$
+\text{参考形函数}
+\xrightarrow{F_K}
+\text{物理形函数与物理积分}.
+$$ {#eq-13-2}
+
+## 13.2 几何插值
+
+设物理胞元具有几何节点$\{\boldsymbol x_a\}_{a=1}^{n_g}$，几何基函数为$\{N_a^{\mathrm{geo}}\}$。几何映射写为
+
+$$
+\boldsymbol x(\widehat{\boldsymbol x})
+=\sum_{a=1}^{n_g}
+N_a^{\mathrm{geo}}(\widehat{\boldsymbol x})
+\boldsymbol x_a.
+$$ {#eq-13-3}
+
+计算场插值可以使用另一组基函数：
+
+$$
+u_h(\boldsymbol x(\widehat{\boldsymbol x}))
+=\sum_{b=1}^{n_f}
+N_b^{\mathrm{field}}(\widehat{\boldsymbol x})U_b.
+$$ {#eq-13-4}
+
+### 13.2.1 等参映射
+
+等参映射（isoparametric mapping）使用同族同阶基函数表示几何和场：
+
+$$
+N_a^{\mathrm{geo}}=N_a^{\mathrm{field}},
+\qquad n_g=n_f.
+$$ {#eq-13-5}
+
+这种构造使曲边几何和高阶场近似共享统一单元框架。
+
+### 13.2.2 亚参数与超参数映射
+
+亚参数映射（subparametric mapping）的几何阶数低于场阶数。超参数映射（superparametric mapping）的几何阶数高于场阶数。两类映射都需要分别记录几何基和场基。
+
+| 映射类型 | English term | 几何阶数与场阶数 |
+|---|---|---|
+| 亚参数映射 | subparametric mapping | $p_g<p_f$ |
+| 等参映射 | isoparametric mapping | $p_g=p_f$ |
+| 超参数映射 | superparametric mapping | $p_g>p_f$ |
+
+## 13.3 仿射映射与双线性映射
+
+### 13.3.1 三角形仿射映射
+
+对三节点三角形，几何映射为
+
+$$
+\boldsymbol x(r,s)
+=(1-r-s)\boldsymbol x_1
++r\boldsymbol x_2+s\boldsymbol x_3.
+$$ {#eq-13-6}
+
+它是仿射映射（affine mapping），Jacobian矩阵在整个胞元上保持常数。
+
+### 13.3.2 四边形双线性映射
+
+对Q4单元，映射为
+
+$$
+\boldsymbol x(r,s)
+=\sum_{a=1}^{4}N_a(r,s)\boldsymbol x_a.
+$$ {#eq-13-7}
+
+一般凸四边形对应双线性映射（bilinear mapping），Jacobian矩阵随$(r,s)$变化。平行四边形是其中的仿射特例。
+
+### 13.3.3 曲边高阶映射
+
+高阶几何基可以描述曲边和曲面。曲边映射使Jacobian矩阵与积分测度呈现更高阶变化，数值积分规则应覆盖这种变化。
+
+## 13.4 Jacobian矩阵
+
+几何映射的Jacobian矩阵（Jacobian matrix）定义为
+
+$$
+J_K(\widehat{\boldsymbol x})
+=\frac{\partial\boldsymbol x}
+{\partial\widehat{\boldsymbol x}}.
+$$ {#eq-13-8}
+
+在二维情况下，
+
+$$
+J_K=
+\begin{bmatrix}
+\partial x/\partial r & \partial x/\partial s\\
+\partial y/\partial r & \partial y/\partial s
+\end{bmatrix}.
+$$ {#eq-13-9}
+
+### 13.4.1 域测度变换
+
+参考域与物理域的域测度关系为
+
+$$
+\mathrm d\boldsymbol x
+=|\det J_K|\,
+\mathrm d\widehat{\boldsymbol x}.
+$$ {#eq-13-10}
+
+因此
+
+$$
+\int_K f(\boldsymbol x)\,\mathrm d\boldsymbol x
+=\int_{\widehat K}
+f(F_K(\widehat{\boldsymbol x}))
+|\det J_K|\,
+\mathrm d\widehat{\boldsymbol x}.
+$$ {#eq-13-11}
+
+### 13.4.2 方向与可逆性
+
+方向保持映射（orientation-preserving mapping）满足
+
+$$
+\det J_K(\widehat{\boldsymbol x})>0.
+$$ {#eq-13-12}
+
+在全部积分点检查@eq-13-12可以识别节点顺序反向、单元折叠和几何退化。接近零的行列式意味着局部映射接近奇异，物理梯度和条件数会显著放大。
+
+### 13.4.3 几何质量指标
+
+常用几何质量指标（geometric quality indicator）包括：
+
+- Jacobian行列式的最小值；
+- Jacobian条件数；
+- 最大与最小奇异值之比；
+- 长宽比和角度偏离；
+- 高阶映射的局部折叠检查。
+
+这些指标共同描述坐标变换的尺度和畸变。
+
+## 13.5 导数变换
+
+设$\widehat N_a$为参考形函数，物理形函数满足
+
+$$
+N_a(\boldsymbol x)
+=\widehat N_a(F_K^{-1}(\boldsymbol x)).
+$$ {#eq-13-13}
+
+链式法则给出
+
+$$
+\nabla_{\boldsymbol x}N_a
+=J_K^{-\mathsf T}
+\nabla_{\widehat{\boldsymbol x}}\widehat N_a.
+$$ {#eq-13-14}
+
+二维展开为
+
+$$
+\begin{bmatrix}
+N_{a,x}\\N_{a,y}
+\end{bmatrix}
+=J_K^{-\mathsf T}
+\begin{bmatrix}
+N_{a,r}\\N_{a,s}
+\end{bmatrix}.
+$$ {#eq-13-15}
+
+每个积分点的局部几何计算顺序为：
+
+1. 读取参考坐标；
+2. 求值几何基及参考导数；
+3. 形成$J_K$和$\det J_K$；
+4. 计算$J_K^{-1}$；
+5. 形成物理梯度；
+6. 形成物理积分测度。
+
+## 13.6 数值积分
+
+数值积分（numerical quadrature）用有限个函数值和权重近似积分：
+
+$$
+\int_{\widehat K}g(\widehat{\boldsymbol x})
+\,\mathrm d\widehat{\boldsymbol x}
+\approx
+\sum_{q=1}^{n_q}
+w_qg(\widehat{\boldsymbol x}_q).
+$$ {#eq-13-16}
+
+其中，$\widehat{\boldsymbol x}_q$为积分点（quadrature point），$w_q$为积分权重（quadrature weight）。
+
+物理胞元积分为
+
+$$
+\int_Kf(\boldsymbol x)\,\mathrm d\boldsymbol x
+\approx
+\sum_{q=1}^{n_q}
+w_qf(F_K(\widehat{\boldsymbol x}_q))
+|\det J_K(\widehat{\boldsymbol x}_q)|.
+$$ {#eq-13-17}
+
+NML 弱形式项里对积分测度因子的处理必须明确：**`vol` 只提供坐标系测度因子**，不内含雅可比行列式与积分权重。笛卡儿坐标下为 1，轴对称（柱坐标）为 $r$，球坐标为 $r^2\sin s$：
+
+$$
+\operatorname{vol}_{\mathrm{xy}}=1,\qquad
+\operatorname{vol}_{\mathrm{rz}}=r,\qquad
+\operatorname{vol}_{\mathrm{rs}}=r^2\sin s.
+$$ {#eq-13-18}
+
+雅可比行列式 $|\det J_K|$ 与积分权重 $w_q$ 由装配侧另行乘入——它们**不是** `vol` 的一部分。@eq-13-17的实现即对每个积分点计算 $w_q\,|\det J_{K,q}|\,\operatorname{vol}(\text{coor})\,f(\cdots)$，其中 `vol` 只贡献坐标系因子这一项。每个弱形式项在公式里**显式乘一次** `vol`，不得重复或遗漏。
+
+## 13.7 积分精确度
+
+若一个积分规则对所有$p\in\mathbb P_m$满足
+
+$$
+\int_{\widehat K}p\,
+\mathrm d\widehat{\boldsymbol x}
+=\sum_{q=1}^{n_q}w_qp(\widehat{\boldsymbol x}_q),
+$$ {#eq-13-19}
+
+则称该规则的精确度（degree of exactness）至少为$m$。
+
+### 13.7.1 权重和
+
+令$p=1$，得到常数积分条件
+
+$$
+\sum_{q=1}^{n_q}w_q=|\widehat K|.
+$$ {#eq-13-20}
+
+权重和检查保证参考域常数积分正确。高次积分精确性还需要检查更高阶矩。
+
+### 13.7.2 一维Gauss规则
+
+一维两点Gauss–Legendre规则为
+
+$$
+r_{1,2}=\mp\frac{1}{\sqrt3},
+\qquad
+w_1=w_2=1.
+$$ {#eq-13-21}
+
+它对次数不超过3的多项式精确。
+
+### 13.7.3 张量积规则
+
+二维四边形规则可由一维规则作张量积：
+
+$$
+(r_q,s_q)\in
+\left\{
+\left(\pm\frac1{\sqrt3},
+\pm\frac1{\sqrt3}\right)
+\right\},
+\qquad w_q=1.
+$$ {#eq-13-22}
+
+三维六面体规则采用同样的张量积构造。
+
+### 13.7.4 单纯形规则
+
+三角形和四面体使用单纯形积分规则（simplex quadrature rule）。参考三角形的一点重心规则为
+
+$$
+(r_1,s_1)=\left(\frac13,\frac13\right),
+\qquad w_1=\frac12.
+$$ {#eq-13-23}
+
+它对一次多项式精确。
+
+## 13.8 NML积分规则资源
+
+二维四边形四点Gauss规则由 §13.7.3 的张量积构造给出，模型层通过短名引用。
+
+参考三角形重心规则见@eq-13-23，模型层通过短名引用。
+
+积分规则资源的身份由规范名称和参考维数共同确定：
+
+$$
+I_Q=(\text{canonical name},\text{reference dimension}).
+$$ {#eq-13-24}
+
+`gauss.g2`在一维、二维和三维形成不同条目。具体条目由当前有限元资源的参考维数解析：模型层只写 `quad = g2`，维数由生效的 `elem` 的 `dimension` 决定，无需用户标注。`integ` 已全层退役，模型层写法固定为 `quad = g2`。
+
+## 13.9 积分规则族
+
+规则族名称表达点的位置和数学构造。
+
+| 规则族 | English family | 主要特征 |
+|---|---|---|
+| `gauss` | Gauss–Legendre family | 点位于区间内部，具有高多项式精确度 |
+| `lobatto` | Gauss–Lobatto family | 包含端点，适合节点型积分与质量集中 |
+| `triangle` | triangle quadrature family | 适用于参考三角形 |
+| `tetrahedron` | tetrahedral quadrature family | 适用于参考四面体 |
+
+同维数、同点数的不同规则族可以具有不同积分点位置和离散性质。规范名称使这种差别保持可见；裸短名 `g2` 按默认族解析为 `gauss.g2`，新代码建议写全。
+
+## 13.10 积分规则的选择
+
+积分精度取决于完整被积函数：
+
+$$
+g=
+\text{basis}
+\times\text{geometry}
+\times\text{coefficient}
+\times\text{material response}.
+$$ {#eq-13-25}
+
+选择积分规则时需要考虑：
+
+- 形函数阶数；
+- 导数阶数；
+- 几何映射是否仿射；
+- 材料参数是否随空间变化；
+- 本构关系是否非线性；
+- 质量矩阵采用一致形式或集中形式；
+- 锁定、零能模态和稳定化需求。
+
+### 13.10.1 全积分
+
+全积分（full integration）选择足以精确或充分逼近目标被积函数的规则。它是常规Galerkin单元的基础选择。
+
+### 13.10.2 减缩积分
+
+减缩积分（reduced integration）使用较少积分点。它可以降低计算量并改善某些锁定问题。配套的稳定性分析用于控制零能模态（zero-energy mode）。
+
+### 13.10.3 质量集中
+
+质量集中（mass lumping）把一致质量矩阵转换为对角或近似对角结构。节点型Lobatto规则可以在特定单元族中自然形成对角质量结构。时间格式和质量离散应作为一个整体选择。
+
+## 13.11 边界实体
+
+胞元边界上的余维一实体称为边界面（facet）。二维胞元的facet是边，三维胞元的facet是面。
+
+设参考边界面为$\widehat F$，父胞元的局部面映射为
+
+$$
+\widehat{\boldsymbol x}
+=\widehat F_k(\widehat{\boldsymbol s}),
+$$ {#eq-13-26}
+
+物理边界映射为
+
+$$
+\boldsymbol x_F(\widehat{\boldsymbol s})
+=F_K(\widehat F_k(\widehat{\boldsymbol s})).
+$$ {#eq-13-27}
+
+边界实体准备需要确定：
+
+- 父胞元和局部面编号；
+- 面节点及其顺序；
+- 面参数坐标；
+- 面积分规则；
+- 切向与外法向；
+- 边界标签和目标计算场。
+
+## 13.12 迹与边界自由度
+
+函数在边界上的限制称为迹（trace）：
+
+$$
+\gamma u=u|_{\partial K}.
+$$ {#eq-13-28}
+
+对于$H^1$ Lagrange单元，边界迹由facet上的节点形函数限制得到。边界自由度集合可以由父单元的局部面节点表提取。
+
+以Q4为例，四条边的局部节点序列为：
+
+$$
+(1,2),\quad(2,3),\quad(3,4),\quad(4,1).
+$$ {#eq-13-29}
+
+相邻胞元共享物理facet时，两侧局部节点顺序可能相反。置换（permutation）把两侧表示映射到同一全局实体顺序。
+
+## 13.13 边界测度与法向
+
+### 13.13.1 二维边界
+
+二维胞元的一条物理边由参数$\eta$表示。切向量和表面Jacobian为
+
+$$
+\boldsymbol t
+=\frac{\partial\boldsymbol x_F}{\partial\eta},
+\qquad
+J_s=\|\boldsymbol t\|.
+$$ {#eq-13-30}
+
+边界积分为
+
+$$
+\int_Fg\,\mathrm ds
+\approx
+\sum_{q=1}^{n_{q,F}}
+w_{F,q}g(\boldsymbol x_{F,q})J_{s,q}.
+$$ {#eq-13-31}
+
+单位法向由切向旋转并结合父胞元外向约定得到。
+
+### 13.13.2 三维边界
+
+三维物理面由两个参数$(\eta_1,\eta_2)$表示。两条切向量为
+
+$$
+\boldsymbol t_1
+=\frac{\partial\boldsymbol x_F}{\partial\eta_1},
+\qquad
+\boldsymbol t_2
+=\frac{\partial\boldsymbol x_F}{\partial\eta_2}.
+$$ {#eq-13-32}
+
+表面测度和单位法向为
+
+$$
+J_s=\|\boldsymbol t_1\times\boldsymbol t_2\|,
+\qquad
+\boldsymbol n
+=\frac{\boldsymbol t_1\times\boldsymbol t_2}{J_s}.
+$$ {#eq-13-33}
+
+叉积顺序由局部面方向和父胞元方向共同确定。
+
+### 定理13-1（共享面的外法向关系）
+
+设两个方向一致、几何非退化的胞元$K^+$和$K^-$共享物理facet $F$，并采用一致的实体置换，则两侧外法向满足
+
+$$
+\boldsymbol n^+=-\boldsymbol n^-.
+$$ {#eq-13-34}
+
+**证明。** 共享facet把两个胞元局部分隔在相反半空间。统一实体置换确定同一切向基，父胞元外向约定分别选择切向平面两侧的单位法向，因此两者互为相反向量。$\blacksquare$
+
+## 13.14 边界公式中的积分语境
+
+边界公式（boundary formula）在选定边界facet上执行。每个弱形式项显式乘一次 `vol`；`vol` 在边界上同样只给坐标系测度因子（此处为 1），边界表面 Jacobian $J_s$ 与积分权重 $w$ 由装配侧另乘，不是 `vol` 的一部分：
+
+$$
+\text{局部贡献}_q
+=w_{F,q}\,J_{s,q}\,\operatorname{vol}_F\,g(\boldsymbol x_{F,q}),
+\qquad \operatorname{vol}_F=1.
+$$ {#eq-13-35}
+
+Robin边界公式可以写为：
+
+```nml
+formula thermal_conv(#thermal(T_inf)) : boundary
+  coor(x, y)
+  unknown(T)
+  parameter(h = 10.0)
+  vol = vol.xy()
+  stif = h * vol * [T; T]
+  load = h * T_inf * vol * [T]
+end
+```
+
+Neumann通量公式为：
+
+```nml
+formula thermal_flux(#thermal(q_n)) : boundary
+  coor(x, y)
+  unknown(T)
+  vol = vol.xy()
+  load = q_n * vol * [T]
+end
+```
+
+边界标签在项目输入中选择物理facet，`model`把边界公式连接到目标计算场。注意边界公式的**局部坐标声明 `coor(x, y)` 必须保留**——它声明的是边界自身参数坐标；若还需父单元物理坐标，用 `source = parent` 在其之上**追加**，而非取代局部坐标声明。
+
+## 13.15 界面实体
+
+内部界面（interior interface）包含同一物理facet的两侧表示。界面语境提供：
+
+- 正侧迹$u^+$和负侧迹$u^-$；
+- 两侧外法向$\boldsymbol n^+$和$\boldsymbol n^-$；
+- 跳跃（jump）；
+- 平均（average）；
+- 两侧材料与计算场状态。
+
+常见定义为
+
+$$
+\{u\}=\frac12(u^++u^-),
+\qquad
+[\![u]\!]=u^+\boldsymbol n^+
++u^-\boldsymbol n^-.
+$$ {#eq-13-36}
+
+对连续标量场，迹值在理想协调界面上一致。通量可以因材料参数跳跃而改变，并满足物理界面守恒条件。
+
+## 13.16 材料点与积分点
+
+材料点（material point）通常与胞元积分点一一对应。其身份可以写为
+
+$$
+\operatorname{MPID}=(e,q,m,s),
+$$ {#eq-13-37}
+
+其中：
+
+- $e$为胞元编号；
+- $q$为积分点序号；
+- $m$为材料区域；
+- $s$为材料状态布局。
+
+路径相关材料（path-dependent material）为每个材料点保存独立历史状态。积分点顺序由 `quadrature` 资源确定，材料状态数组采用同一顺序；材料历史的离散粒度等于生效积分规则的积分点个数。
+
+```nml
+formula history_material : domain
+  coor(x, y)
+  unknown(ux, uy)
+  material(E = 2.1e11, nu = 0.30)
+  vol = vol.xy()
+  // 材料历史经 mhs 通道：read(mhs, plastic_strain); write(mhs, plastic_strain)
+  stif = E * vol * ([ux/x; ux/x] + [uy/y; uy/y])
+end
+```
+
+材料状态在算法层管理三态：试算状态（trial state）、已接受状态（accepted state）与已提交状态（committed state）。v0.5 用 `mhs`（材料历史通道）替代旧的 `material_state` + `begin trial` / `commit` 写法：`read(mhs, str)` / `write(mhs, str)` 读写当前积分点的历史量，且**不访问文件系统**——它与计算场局部持久状态 `unod` 是同款语义句。
+
+## 13.17 从资源到积分语境
+
+一个域积分点的完整数据流为
+
+$$
+(\widehat{\boldsymbol x}_q,w_q)
+\longrightarrow
+(\boldsymbol x_q,J_q,\det J_q)
+\longrightarrow
+(N_q,\nabla N_q)
+\longrightarrow
+(u_q,\nabla u_q,p_q,s_q)
+\longrightarrow
+\text{local contribution}.
+$$ {#eq-13-38}
+
+每一项来源清楚：
+
+| 数据 | English term | 来源 |
+|---|---|---|
+| 参考点与权重 | reference point and weight | `quadrature`资源 |
+| 参考形函数 | reference shape function | `element`资源 |
+| 物理坐标与Jacobian | physical coordinate and Jacobian | 网格与几何映射 |
+| 场值与梯度 | field value and gradient | 局部自由度与形函数 |
+| 材料参数 | material parameter | 项目输入与材料映射 |
+| 材料状态 | material state | 当前材料点（`mhs` 通道） |
+| 积分测度因子 | integration measure factor | `vol` 只给坐标系因子；\|det J\| 与 w 由装配侧乘入 |
+
+## 13.18 几何与积分检查
+
+### 13.18.1 几何检查
+
+对每个胞元和积分点检查：
+
+1. 坐标和Jacobian条目为有限数；
+2. Jacobian形状与空间维数相容；
+3. 行列式满足方向约定；
+4. Jacobian条件数处于项目接受范围；
+5. 边界切向、法向和面测度保持一致。
+
+### 13.18.2 积分规则检查
+
+对每个`quadrature`资源检查：
+
+1. 点数量与权重数量一致；
+2. 每个点的坐标数量等于参考维数；
+3. 点和权重均为有限数；
+4. 权重和等于参考单元测度；
+5. 低阶矩满足声明的精确度；
+6. 规则族与目标参考单元相容。
+
+### 13.18.3 边界实体检查
+
+对每个局部facet检查：
+
+1. 节点属于父单元；
+2. 边界基维数为父单元维数减一；
+3. 边界基节点数与facet节点数一致；
+4. 全部facet覆盖参考单元边界；
+5. 相邻胞元置换和法向关系符合@eq-13-34。
+
+## 13.19 常见错误与排查（Common Errors and Troubleshooting）
+
+### 13.19.1 Jacobian行列式为负
+
+**现象：** 某些积分点出现方向反转。
+
+**排查：** 检查物理节点顺序、参考节点顺序和几何映射。网格修正后重新建立局部实体方向。
+
+### 13.19.2 Jacobian接近奇异
+
+**现象：** 物理梯度和局部矩阵量级异常。
+
+**排查：** 检查胞元长宽比、夹角、局部折叠和高阶几何节点位置。
+
+### 13.19.3 积分规则与参考单元不相容
+
+**现象：** 三角形胞元使用四边形张量积规则。
+
+**排查：** 依据有限元资源的参考拓扑和维数解析积分规则。
+
+### 13.19.4 权重和与参考测度不同
+
+**现象：** 常数函数积分产生系统性比例偏差。
+
+**排查：** 对所有权重求和，并与参考线段、三角形、四边形、四面体或六面体测度比较。
+
+### 13.19.5 积分阶数偏低
+
+**现象：** 网格加密时误差阶受到积分误差限制。
+
+**排查：** 根据完整被积函数、几何阶数和材料非线性提高积分精度。
+
+### 13.19.6 边界法向方向不一致
+
+**现象：** 相邻胞元界面通量相加后保留同号项。
+
+**排查：** 检查局部facet节点顺序、实体置换和父胞元方向。
+
+### 13.19.7 材料状态与积分点错位
+
+**现象：** 继续计算后材料历史出现在不同空间位置。
+
+**排查：** 保持积分点枚举顺序稳定，并在状态文件中保存积分规则身份和材料布局。
+
+## 13.20 练习与项目（Exercises and Projects）
+
+### 基础练习
+
+1. 推导T3仿射映射的Jacobian矩阵和行列式。
+2. 对给定矩形Q4胞元计算四个Gauss点的物理坐标。
+3. 从链式法则推导@eq-13-14。
+4. 检查二维`gauss.g2`规则的权重和。
+
+### 进阶练习
+
+5. 证明一维两点Gauss规则对三次多项式精确。
+6. 比较平行四边形与一般凸四边形的Jacobian变化。
+7. 为三角形二次被积函数选择积分规则并说明理由。
+8. 推导二维Q4第一条边的切向、面测度和外法向。
+9. 为两个相邻Q4胞元建立共享边置换并检查法向关系。
+
+### 综合项目
+
+10. 编写二维`gauss.g2`和三角形三点积分规则资源，检查点维数、权重和与二次矩。
+11. 编写Robin与Neumann边界公式，并列出运行所需的边界实体数据。
+12. 设计一个路径相关材料的材料点布局，说明积分点顺序与状态数组的映射。
+
+## 13.21 学习检查表（Learning Checklist）
+
+- [ ] 我能从几何节点构造参考到物理的映射。
+- [ ] 我能计算Jacobian矩阵、行列式和物理梯度。
+- [ ] 我能区分仿射、等参、亚参数和超参数映射。
+- [ ] 我能把物理域积分写成积分点求和。
+- [ ] 我能说明积分规则精确度和权重和的含义。
+- [ ] 我能构造二维边和三维面的切向、测度与法向。
+- [ ] 我能解释界面两侧迹与法向关系。
+- [ ] 我能说明材料点与积分点的对应关系。
+- [ ] 我能在NML模型中选择`quadrature`资源，且每个弱形式项显式乘一次`vol`。
+
+## 13.22 本章小结（Chapter Summary）
+
+几何映射把参考单元上的形函数和积分规则带到物理胞元。Jacobian矩阵控制物理位置、导数变换和积分测度，方向与条件数反映几何映射质量。数值积分把连续局部积分转换为有限点权求和，规则族、参考维数和精确度共同决定离散结果。边界facet通过父胞元面提取获得迹、切向、外法向和表面测度，界面置换保证相邻胞元共享同一物理实体。NML 中 `vol` 只提供坐标系测度因子（笛卡儿 1 / 轴对称 r / 球坐标 r²sin s），雅可比行列式与积分权重由装配侧另行乘入；每个弱形式项必须显式乘一次 `vol`。积分点同时承担材料点身份（经 `mhs` 通道），使几何、场值、材料参数和历史状态在局部计算中汇合。

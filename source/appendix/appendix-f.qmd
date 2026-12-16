@@ -1,0 +1,753 @@
+# 附录F 符号表（List of Symbols）、术语表（Glossary）与主题索引（Subject Index） {#app-f}
+
+## F.1 使用说明
+
+本附录提供三类检索入口：
+
+1. 符号表用于查找数学符号、上下标和算子；
+2. 术语表用于查找中文术语、英文术语和简要定义；
+3. 主题索引用于查找概念所在章节。
+
+章节定位符在电子稿中保持稳定。正式分页时，排版系统可以依据交叉引用生成页码索引。
+
+同一字母在不同章节可以具有不同含义。正文中的局部定义具有优先地位。本附录给出全书最常用含义。
+
+## F.2 拉丁字母
+
+### F.2.1 大写字母
+
+| 符号 | 名称或含义 | English | 常见位置 |
+|---|---|---|---|
+| $A$ | 一般线性算子或系统矩阵 | operator or system matrix | 第4、9、15章 |
+| $B$ | 混合系统耦合矩阵 | coupling matrix | 第15、19章 |
+| $C$ | 热容量或一般常数 | heat capacity or generic constant | 第16、17、21章 |
+| $\mathbb C$ | 四阶弹性张量 | elasticity tensor | 第18、21章 |
+| $D$ | 微分算子或材料切线 | differential operator or material tangent | 第14、16、18章 |
+| $E$ | Young模量 | Young’s modulus | 第18、21章 |
+| $F$ | 全局载荷向量 | global load vector | @sec-ch15 |
+| $G$ | 图或几何映射 | graph or geometry map | 第8、12、13章 |
+| $H$ | Hessian矩阵或Sobolev空间符号 | Hessian matrix or Sobolev-space symbol | 第3、4、16章 |
+| $I$ | 单位张量或恒等映射 | identity tensor or identity map | 第6、18章 |
+| $J$ | 几何映射的Jacobian矩阵 | Jacobian matrix | 第13、14章 |
+| $K$ | 刚度矩阵 | stiffness matrix | 第14、15、17、18章 |
+| $L$ | 微分算子或特征长度 | differential operator or characteristic length | 第1、3章 |
+| $M$ | 质量矩阵 | mass matrix | 第15、16、17、18章 |
+| $N_i$ | 第$i$个形函数 | shape function | @sec-ch12–@sec-ch14 |
+| $P$ | 压力空间或投影算子 | pressure space or projection operator | 第15、19章 |
+| $Q$ | 测试空间、压力空间或积分点集合 | test/pressure space or quadrature set | 第12、13、19章 |
+| $R$ | 残量向量 | residual vector | 第9、16章 |
+| $S$ | 状态集合或应变—位移矩阵记号 | state set or strain-displacement notation | 第10、16、18章 |
+| $T$ | 温度场或终止时刻 | temperature or final time | 第17、21章 |
+| $U$ | 全局未知量向量 | global unknown vector |  |
+| $V$ | 试探空间或速度空间 | trial or velocity space | 第3、4、19章 |
+| $W$ | 测试空间 | test space | 第3、4章 |
+| $X$ | 一般赋范空间 | generic normed space | @sec-ch3 |
+| $Y$ | 输出空间或一般函数空间 | output or generic function space | 第3、11章 |
+
+### F.2.2 小写字母
+
+| 符号 | 名称或含义 | English | 常见位置 |
+|---|---|---|---|
+| $a(u,v)$ | 双线性形式 | bilinear form | 第3、4、7、17章 |
+| $b(u,q)$ | 混合耦合形式 | mixed coupling form | 第4、19章 |
+| $c$ | 波速、热容量或一般系数 | wave speed, capacity, or coefficient | 第16、17、20章 |
+| $d$ | 空间维数 | spatial dimension | 第6、12、13章 |
+
+| $f$ | 体源或右端函数 | source or right-hand-side function | 第2—4、17章 |
+| $g$ | 边界数据或一般给定函数 | boundary data or prescribed function | 第3、17章 |
+| $h$ | 网格尺度 | mesh size | @sec-ch12、附录E |
+| $i,j$ | 分量、节点或自由度索引 | component, node, or degree-of-freedom index | 第6、12—15章 |
+| $k$ | 导热系数、扩散系数或迭代索引 | conductivity, diffusivity, or iteration index | 第9、16、17章 |
+| $l(v)$ | 线性泛函 | linear functional | 第3、4章 |
+| $m$ | 网格实体维数或一般整数 | entity dimension or generic integer | 第6、13章 |
+| $n$ | 外法向或时间步索引 | outward normal or time-step index | 第3、10、13、16章 |
+| $p$ | 压力或多项式阶数 | pressure or polynomial degree | 第12、19章 |
+| $q$ | 热流、通量或测试压力 | heat flux, flux, or pressure test function | 第17、19章 |
+| $r$ | 残量或反应项 | residual or reaction term | 第9、16、17章 |
+| $s$ | 储能系数或路径参数 | storage coefficient or path parameter | @sec-ch20 |
+| $t$ | 时间 | time | 第10、16、17、18、21章 |
+| $u$ | 一般未知场 | generic unknown field | 全书 |
+| $u_h$ | 离散解 | discrete solution | 第4、12章 |
+| $v$ | 测试函数 | test function | 第3、4、7、17章 |
+| $w$ | 权函数或一般辅助场 | weight function or auxiliary field | 第4、19章 |
+| $x,y,z$ | 笛卡尔坐标 | Cartesian coordinates | 第2、6、13章 |
+
+## F.3 希腊字母
+
+| 符号 | 名称或含义 | English | 常见位置 |
+|---|---|---|---|
+| $\alpha$ | 扩散率、热膨胀系数或算法参数 | diffusivity, thermal expansion coefficient, or algorithm parameter | 第16、17、18、21章 |
+| $\beta$ | Robin系数、稳定化参数或线搜索参数 | Robin, stabilization, or line-search parameter | 第3、16、17、19章 |
+| $\gamma$ | 边界迹、剪切应变或算法参数 | trace, shear strain, or algorithm parameter | 第3、16、18章 |
+| $\delta$ | 变分、增量或Kronecker符号 | variation, increment, or Kronecker delta | 第4、9、16、18章 |
+| $\varepsilon$ | 应变张量或误差容差 | strain tensor or tolerance | 第16、18、21章 |
+| $\eta$ | 误差指标或局部坐标 | error indicator or local coordinate | 第12、13章 |
+| $\theta$ | 时间积分参数 | time-integration parameter | @sec-ch16 |
+| $\kappa$ | 扩散系数 | diffusion coefficient | 第17、20章 |
+| $\lambda$ | Lamé常数、特征值或乘子 | Lamé constant, eigenvalue, or multiplier | 第15、18、19章 |
+| $\mu$ | Lamé剪切模量或动力黏度 | Lamé shear modulus or dynamic viscosity | 第18、19章 |
+| $\nu$ | Poisson比或运动/动力黏性系数 | Poisson’s ratio or viscosity | 第18、19章 |
+| $\xi,\eta,\zeta$ | 参考坐标 | reference coordinates | @sec-ch12–@sec-ch14 |
+| $\rho$ | 密度 | density | 第16、17—19章 |
+| $\sigma$ | 应力张量 | stress tensor | 第18、21章 |
+| $\tau$ | 剪应力、牵引或容差 | shear stress, traction, or tolerance | 第16、18章 |
+| $\phi$ | 基函数、势函数或相位 | basis, potential, or phase | 第12、20章 |
+| $\psi$ | 流函数或测试函数 | stream function or test function | @sec-ch19、附录E |
+| $\omega$ | 角频率 | angular frequency | @sec-ch20、附录E |
+| $\Omega$ | 计算区域 | computational domain | 全书 |
+| $\widehat\Omega$ | 参考区域 | reference domain | @sec-ch12–@sec-ch14 |
+| $\Gamma$ | 边界或界面 | boundary or interface | 第3、13、17—21章 |
+| $\Gamma_D$ | Dirichlet边界 | Dirichlet boundary | 第3、4、17、18章 |
+| $\Gamma_N$ | Neumann边界 | Neumann boundary | 第3、4、17、18章 |
+| $\Gamma_R$ | Robin边界 | Robin boundary | 第3、17章 |
+
+## F.4 数学算子与记号
+
+| 记号 | 中文名称 | English | 含义 |
+|---|---|---|---|
+| $\nabla u$ | 梯度 | gradient | 标量场的一阶空间导数向量 |
+| $\nabla\cdot\boldsymbol u$ | 散度 | divergence | 向量场的体积变化率 |
+| $\nabla\times\boldsymbol u$ | 旋度 | curl | 向量场的局部旋转 |
+| $\Delta u$ | Laplace算子 | Laplacian | $\nabla\cdot\nabla u$ |
+| $\nabla^2u$ | Hessian矩阵 | Hessian | 标量场的二阶导数组合 |
+| $\operatorname{sym}\nabla\boldsymbol u$ | 对称梯度 | symmetric gradient | $(\nabla u+\nabla u^{\mathsf T})/2$ |
+| $\operatorname{tr}A$ | 迹 | trace | 方阵对角元之和 |
+| $\det A$ | 行列式 | determinant | 方阵的体积缩放量 |
+| $A^{\mathsf T}$ | 转置 | transpose | 交换两个张量索引 |
+| $\overline z$ | 复共轭 | complex conjugate | 复数虚部变号 |
+| $\lvert z\rvert$ | 复数幅值 | complex magnitude | $\sqrt{z\overline z}$ |
+| $\arg z$ | 相位 | phase | 复数辐角 |
+| $a\cdot b$ | 点积 | dot product | 向量单缩并 |
+| $A:B$ | 双点积 | double contraction | 二阶张量双缩并 |
+| $a\otimes b$ | 外积 | outer product | 由两个向量形成二阶张量 |
+| $(u,v)_\Omega$ | $L^2$内积 | L2 inner product | $\int_\Omega uv\,\mathrm d\Omega$ |
+| $\lVert u\rVert_X$ | $X$范数 | norm in X | 空间$X$中的大小度量 |
+| $\lvert u\rvert_{H^1}$ | $H^1$半范 | H1 seminorm | 梯度的$L^2$范数 |
+| $[u]$ | 跳量 | jump | 界面两侧迹之差 |
+| $\{u\}$ | 平均量 | average | 界面两侧迹的平均 |
+| $\langle f,v\rangle$ | 对偶配对 | duality pairing | 对偶空间与原空间之间的作用 |
+| $\partial\Omega$ | 区域边界 | domain boundary | 计算区域的边界集合 |
+| $\mathrm d\Omega$ | 域测度 | domain measure | 域积分的测度 |
+| $\mathrm d\Gamma$ | 边界测度 | boundary measure | 边界或界面积分的测度 |
+
+## F.5 上下标与缩写记号
+
+| 记号 | 含义 | English |
+|---|---|---|
+| 上标$e$ | 单元局部量 | element-local quantity |
+| 下标$h$ | 网格离散量 | mesh-discrete quantity |
+| 上标$n$ | 第$n$个时间层 | time level n |
+| 上标$k$ | 第$k$次非线性或耦合迭代 | iteration k |
+| 下标$D$ | Dirichlet边界相关量 | Dirichlet-boundary quantity |
+| 下标$N$ | Neumann边界相关量 | Neumann-boundary quantity |
+| 下标$R$ | Robin边界相关量 | Robin-boundary quantity |
+| 下标$\mathrm{ex}$ | 解析或精确给定量 | exact quantity |
+| 下标$\mathrm{ref}$ | 参考量 | reference quantity |
+| 下标$r,i$ | 复数实部与虚部 | real and imaginary parts |
+| 下标$c,t$ | 已提交状态与试算状态 | committed and trial states |
+| $\Delta t$ | 时间步长 | time-step size |
+| $N_{\mathrm{dof}}$ | 自由度总数 | number of degrees of freedom |
+| $N_q$ | 积分点数 | number of quadrature points |
+| $p_{\mathrm{obs}}$ | 观测收敛阶 | observed convergence order |
+
+## F.6 中文—英文术语表
+
+### F.6.1 A—D
+
+| 中文术语 | English | 简要说明 | 主要位置 |
+|---|---|---|---|
+| 抽象语法树 | abstract syntax tree, AST | 保留程序语法结构的树形表示 |  |
+| 伴随算子 | adjoint operator | 由内积关系定义的转置型算子 | 第4、20章 |
+| 边 | edge | 二维单元的余维一实体 | 第12、13章 |
+| 边界 | boundary | 计算区域的余维一几何集合 | 第3、13章 |
+| 边界测度 | boundary measure | 用于边界积分的几何测度 | 第3、7、13章 |
+| 边界条件 | boundary condition | 定义边界上场值、通量或混合关系 | 第3、17—21章 |
+| 边界实体 | boundary entity | 位于区域边界上的网格实体 | @sec-ch13 |
+| 变量提升 | variable lifting | 将非齐次边界值分离为提升函数和齐次部分 | 第3、4章 |
+| 编译 | compilation | 将NML源程序转换为中间表示和目标程序 |  |
+| 编译期 | compile time | 语法、名称、类型和资源解析发生的阶段 | @sec-ch6 |
+| 标量 | scalar | 秩为0的数学量 | @sec-ch6、附录B |
+| 标准库 | standard library | 语言提供的函数、算子和资源集合 | @sec-ch11 |
+| 表达式 | expression | 通过字面量、名称、调用和算子构成的值表达 | @sec-ch6、附录A |
+| 材料参数 | material parameter | 描述材料响应的给定量 | 第8、17、18章 |
+| 材料状态 | material state | 随路径演化并具有生命周期的材料内部量 | 第7、16、18章 |
+| 残量 | residual | 当前近似对离散方程的偏离量 | 第9、16章 |
+| 残量范数 | residual norm | 衡量迭代方程满足程度的范数 | 第9、16章 |
+| 积分测度因子 | integration measure factor | `vol`；只给坐标系测度因子，\|det J\| 与权重由装配侧乘入 | 第7、13章 |
+| 测试函数 | test function | 对方程进行加权并定义弱形式的函数 | 第3、4、7章 |
+| 程序入口 | program entry | 启动模型或工作流的顶层对象 | 第5、10章 |
+| 迟绑定 | late binding | 在较后阶段选择具体资源实现 | 第8、11章 |
+| 初始条件 | initial condition | 时间起点的状态定义 | 第3、10、16、17章 |
+| 传输方程 | transport equation | 描述对流、扩散和反应的守恒方程 | @sec-ch19 |
+| 磁导率 | magnetic permeability | 电磁本构参数 | @sec-ch20 |
+| 达朗贝尔原理 | d’Alembert principle | 动力平衡的变分表达基础 | @sec-ch18 |
+| 代数精度 | algebraic degree of precision | 积分规则精确积分多项式的最高次数 | @sec-ch13 |
+| 代数误差 | algebraic error | 迭代求解离散代数系统产生的误差 | @sec-ch15 |
+| 单元 | element | 参考单元、自由度和插值函数组成的离散资源 | @sec-ch12–@sec-ch14 |
+| 单元核 | element kernel | 在一个单元上计算局部贡献的程序单元 | @sec-ch14 |
+| 单元矩阵 | element matrix | 单元局部自由度对应的矩阵 | 第14、15章 |
+| 单元向量 | element vector | 单元局部自由度对应的载荷或残量 | 第14、15章 |
+| 单元自由度映射 | element degree-of-freedom map | 局部自由度到全局自由度的映射 | 第12、15章 |
+| 导热系数 | thermal conductivity | 连接温度梯度与热流的材料参数 | 第17、21章 |
+| 导数 | derivative | 描述函数局部变化率的数学对象 | 第3、6、11章 |
+| 等参映射 | isoparametric mapping | 使用同类形函数表达几何和场插值 | 第12、13章 |
+| 迪里克雷边界条件 | Dirichlet boundary condition | 给定场值或场分量 | 第3、15、17—21章 |
+| 点积 | dot product | 两个向量的单缩并 | 第6、7章、附录B |
+| 迭代 | iteration | 重复更新近似解或耦合状态的过程 | 第9、10、16章 |
+| 迭代矩阵 | iteration matrix | 描述线性定常迭代误差传播的矩阵 | @sec-ch15 |
+| 调度 | scheduling | 根据依赖关系安排模型、算法和输出顺序 | @sec-ch10 |
+| 动态系统 | dynamical system | 状态随时间演化的数学系统 | 第10、16章 |
+| 动力学 | dynamics | 含惯性和时间演化的力学模型 | @sec-ch18 |
+| 对称梯度 | symmetric gradient | 位移梯度的对称部分 | 第11、18章 |
+| 对偶空间 | dual space | 连续线性泛函组成的空间 | 第3、4章 |
+| 对流 | advection | 由速度场携带物理量的输运机制 | @sec-ch19 |
+| 多场耦合 | multiphysics coupling | 多个物理场之间的数据和方程连接 | 第10、16、21章 |
+
+### F.6.2 E—H
+
+| 中文术语 | English | 简要说明 | 主要位置 |
+|---|---|---|---|
+| 二阶张量 | second-order tensor | 具有两个索引的张量 | 第6、18章 |
+| 二次型 | quadratic form | 形如$x^{\mathsf T}Ax$的标量形式 | 第4、15章 |
+| 反应项 | reaction term | 与未知量本身相关的局部项 | 第17、19章 |
+| 反力 | reaction force | 约束对结构产生的力 | 第15、18章 |
+| 范数 | norm | 衡量函数、向量或误差大小的函数 | @sec-ch3 |
+| 非线性迭代 | nonlinear iteration | 通过Newton或固定点过程求解非线性系统 | 第9、16章 |
+| 非线性残量 | nonlinear residual | 非线性方程在当前状态的离散偏离量 | 第9、16章 |
+| 分部积分 | integration by parts | 将导数从一个因子转移到另一个因子并产生边界项 | 第3、4章 |
+| 分区耦合 | partitioned coupling | 各物理场分别求解并交换数据的耦合方式 | 第10、16、21章 |
+| 复共轭 | complex conjugate | 复数实部保持、虚部变号的运算 | @sec-ch20、附录B |
+| 复数 | complex number | 由实部和虚部组成的数 | 第6、20章、附录B |
+| 复数弱形式 | complex weak form | 使用复值试探与测试函数形成的弱形式 | @sec-ch20 |
+| 高斯积分 | Gaussian quadrature | 以特定积分点和权重实现高代数精度的数值积分 | @sec-ch13 |
+| 更新 | update | 将增量或新状态写入计算状态 | 第9、10、16章 |
+| 工作流 | workflow | 组织案例级顺序、循环、耦合和输出的对象 | 第5、10章 |
+| 固定点迭代 | fixed-point iteration | 以$x^{k+1}=G(x^k)$更新近似的迭代 | @sec-ch16 |
+| 固有边界条件 | essential boundary condition | 直接约束试探空间或离散自由度的边界条件 | 第3、4、15章 |
+| 构建 | build | 将生成代码、库和配置组合为可执行产物 |  |
+| 观测收敛阶 | observed convergence order | 由相邻网格或时间步误差估计的阶 | 附录E |
+| 光滑性 | regularity | 解所具有的可微性和函数空间性质 | 第3、4章 |
+| 后端 | backend | 将 N-IR 转换为目标语言与平台程序的程序，属后端侧配置 | @sec-ch5 |
+| 后处理 | postprocessing | 从基本解场计算派生量、表格和图形 | @sec-ch17–@sec-ch21 |
+| 函数 | function | 具有显式签名和返回值的可复用计算资源 | @sec-ch11 |
+| 函数空间 | function space | 具有指定可积性、光滑性或边界性质的函数集合 | 第3、4章 |
+| 汇编 | assembly | 将程序单元、库和资源组合为可执行程序的构建环节 |  |
+| 混合边界条件 | mixed boundary condition | 不同边界区采用不同类型的条件 | 第3、17章 |
+| 混合有限元 | mixed finite element method | 同时近似多个不同函数空间变量的方法 | 第4、19章 |
+| 混合形式 | mixed formulation | 含多个未知量和约束方程的变分表达 | 第4、19章 |
+
+### F.6.3 I—M
+
+| 中文术语 | English | 简要说明 | 主要位置 |
+|---|---|---|---|
+| 基函数 | basis function | 张成离散空间的一组函数 | @sec-ch12 |
+| 几何映射 | geometry mapping | 从参考单元到物理单元的坐标变换 | @sec-ch12–@sec-ch14 |
+| 集中质量矩阵 | lumped mass matrix | 通过行和或专用积分形成的对角质量矩阵 | 第15、16章 |
+| 积分点 | quadrature point | 数值积分中求值被积函数的位置 | 第13、14章 |
+| 积分权 | quadrature weight | 数值积分中与积分点配对的权重 | 第13、14章 |
+| 计算区域 | computational domain | PDE定义的空间区域 | 第2、3章 |
+| 计算图 | computational graph | 表达操作和数据依赖的有向图 | @sec-ch8 |
+| 计算流体力学 | computational fluid dynamics, CFD | 使用数值方法求解流动方程的领域 | @sec-ch19 |
+| 计算力学 | computational mechanics | 使用数值模型研究固体、结构和连续介质的领域 | 第18、21章 |
+| 兼容性条件 | compatibility condition | 数据满足方程可解性所需的整体关系 | 第3、19章 |
+| 接口 | interface | 两个区域、资源或程序组件之间的连接面 | 第8、11、17、21章 |
+| 接口条件 | interface condition | 界面上场、通量或跳量满足的关系 | 第17、21章 |
+| 解析解 | analytical solution | 通过公式明确表示的解 | 第2、17章 |
+| 金属导体集肤效应 | skin effect in conductors | 高频电流向导体表面集中的现象 | @sec-ch20 |
+| 近似空间 | approximation space | 用于表示离散解的有限维空间 | 第4、12章 |
+| 精度阶 | order of accuracy | 误差随步长下降的幂次 | @sec-ch16 |
+| 静态类型 | static type | 在运行前确定的类型 | @sec-ch6 |
+| 局部坐标 | local coordinate | 参考单元中的坐标 | 第12、13章 |
+| 局部矩阵 | local matrix | 单元范围内形成的矩阵 | 第14、15章 |
+| 聚合 | reduction | 将多个局部值按确定规则组合为一个值 |  |
+| 离散 | discretization | 将连续问题转化为有限维问题 | 第4、12—16章 |
+| 离散空间 | discrete space | 由有限个基函数张成的函数空间 | 第4、12章 |
+| 连续性 | continuity | 算子或形式对输入变化的有界响应性质 | 第3、4章 |
+| 量纲 | physical dimension | 物理量的基本单位组合 | 第6、11章、附录B |
+| 量纲一致性 | dimensional consistency | 方程各项物理量纲相同 | @sec-ch6 |
+| 线性泛函 | linear functional | 将函数线性映射到标量的对象 | 第3、4章 |
+| 线性求解器 | linear solver | 求解离散线性方程组的算法 | 第9、15章 |
+| 线性弹性 | linear elasticity | 应力与小应变线性相关的固体模型 | @sec-ch18 |
+| 名称解析 | name resolution | 将名称引用连接到唯一声明的过程 | @sec-ch6 |
+| 名称空间 | namespace | 组织资源身份并减少重名的层级 | 第6、11章 |
+| 面 | face | 三维单元的余维一实体，也可泛指边界实体 | 第12、13章 |
+| 模型 | model | 汇集计算场、区域、材料、离散资源和计算入口的对象 | 第5、8章 |
+| 模型层 | model layer | NML四层体系中组织物理与离散对象的一层 | 第5、8章 |
+| 目标量 | quantity of interest | 工程分析重点关注的标量或场派生量 |
+
+### F.6.4 N—R
+
+| 中文术语 | English | 简要说明 | 主要位置 |
+|---|---|---|---|
+| 内建函数 | intrinsic | 由语言提供的15个标准函数 | @sec-ch11、附录B |
+| 内积 | inner product | 定义长度与正交性的双线性或半双线性形式 | 第3、4章 |
+| 能量范数 | energy norm | 由强制双线性形式诱导的范数 | @sec-ch4 |
+| 能量泛函 | energy functional | 以平稳或极小条件给出平衡方程的泛函 | @sec-ch4 |
+| NML中间表示 | NML intermediate representation, N-IR | 连接前端语义与后端生成的规范中间表示 |  |
+| 牛顿迭代 | Newton iteration | 使用残量Jacobian更新非线性解的方法 | 第9、16章 |
+| 皮卡迭代 | Picard iteration | 通过系数或非线性项滞后形成的固定点迭代 | 第16、19章 |
+| 偏微分方程 | partial differential equation, PDE | 含多个自变量偏导数的方程 | @sec-ch1–@sec-ch4 |
+| 平衡方程 | balance equation | 表达质量、动量、能量或电荷平衡的方程 | 第2、17—21章 |
+| 平面应变 | plane strain | 面外应变取零的二维弹性近似 | @sec-ch18 |
+| 平面应力 | plane stress | 面外应力取零的二维弹性近似 | @sec-ch18 |
+| 专用规范 | profile | 通过扩展点定义新资源种类的规范文档 | @sec-ch5 |
+| 强形式 | strong form | 以经典导数表达PDE和边界条件的形式 | @sec-ch2–@sec-ch4 |
+| 强制性 | coercivity | 双线性形式提供下界控制的性质 | 第3、4章 |
+| 求积规则 | quadrature rule | 积分点与积分权组成的数值积分资源 | @sec-ch13 |
+| 求解器 | solver | 求解线性、非线性或特征值系统的算法组件 | 第9、15、16章 |
+| 区域 | domain | 数学积分和PDE定义的空间集合 | 第2、3、7章 |
+| 区域分区 | domain partition | 将计算区域划分为具有不同属性的子区域 | 第8、17、21章 |
+| 曲线坐标 | curvilinear coordinate | 由一般坐标映射定义的坐标系统 | 第13、20章 |
+| 全局矩阵 | global matrix | 所有单元贡献装配形成的系统矩阵 | @sec-ch15 |
+| 权函数 | weight function | 加权余量法中乘在方程余量上的函数 | @sec-ch4 |
+| 热传导 | heat conduction | 由温度梯度驱动热流的传输过程 | 第17、21章 |
+| 热流 | heat flux | 单位面积单位时间通过的热量 | 第17、21章 |
+| 热膨胀 | thermal expansion | 温度变化引起的材料应变 | 第18、21章 |
+| 弱导数 | weak derivative | 通过积分关系定义的广义导数 | @sec-ch3 |
+| 弱形式 | weak form | 对强形式加权并降低导数阶后得到的积分表达 | 第3、4、7章 |
+
+### F.6.5 S—Z
+
+| 中文术语 | English | 简要说明 | 主要位置 |
+|---|---|---|---|
+| 三角形单元 | triangular element | 参考域为三角形的有限元 | 第12、13章 |
+| 散度 | divergence | 向量场的标量微分算子 | 第11、19章 |
+| 时间步 | time step | 时间离散中相邻时间层的间隔 | 第10、16、17章 |
+| 时间离散 | time discretization | 将连续时间演化转化为时间层递推 | @sec-ch16 |
+| 时间推进 | time marching | 按时间层更新状态的计算过程 | 第10、16章 |
+| 实虚拆分 | real-imaginary splitting | 把复数系统表示为实数块系统 | @sec-ch20 |
+| 适定性 | well-posedness | 解存在、唯一并连续依赖数据的性质 | @sec-ch3 |
+| 收敛 | convergence | 离散解随分辨率提高趋近目标解 | @sec-ch4 |
+| 收敛阶 | convergence order | 误差相对网格或时间步的渐近幂次 | 附录E |
+| 数据端口 | data port | 声明对象之间类型化数据传递的接口 | 第7、8、21章 |
+| 数值积分 | numerical integration | 通过积分点与权重近似积分 | 第13、14章 |
+| 数值耗散 | numerical dissipation | 离散方法引入的能量衰减 | @sec-ch16 |
+| 数值通量 | numerical flux | 离散边界或控制体面上的通量表达 | @sec-ch19 |
+| 双线性形式 | bilinear form | 对两个变量分别线性的标量映射 | 第3、4章 |
+| 四边形单元 | quadrilateral element | 参考域为四边形的有限元 | 第12、13章 |
+| 速度—压力对 | velocity-pressure pair | 混合流动离散中的两个有限元空间组合 | @sec-ch19 |
+| 算法 | algorithm | 组织装配、约束、求解和更新的NML对象 | 第5、9章 |
+| 算法层 | algorithm layer | NML四层体系中描述求解过程的一层 | 第5、9章 |
+| 特征值问题 | eigenvalue problem | 求解算子特征值和特征向量的问题 | 第15、18章 |
+| 体力 | body force | 作用于单位体积的载荷 | 第18、19章 |
+| 域测度 | domain measure | 用于域积分的几何测度 | 第7、13章 |
+| 条件数 | condition number | 衡量线性系统对扰动敏感程度的量 | @sec-ch15 |
+| 通量 | flux | 穿过单位面积的传输量 | 第3、17、19章 |
+| 同构映射 | isomorphism | 保持结构的双射 | @sec-ch3 |
+| 投影 | projection | 将对象映射到子空间并保持指定性质 | 第4、12章 |
+| 外部函数 | external function | 由外部语言或数值库提供实现的函数资源 | @sec-ch11 |
+| 网格 | mesh | 由单元及其拓扑关系组成的区域离散 | 第12、13章 |
+| 网格尺度 | mesh size | 描述最大或代表性单元尺寸的量 | @sec-ch12 |
+| 网格实体 | mesh entity | 网格中的顶点、边、面和最高维单元 | 第12、13章 |
+| 稳定化 | stabilization | 为离散系统加入一致或受控项以改善稳定性 | 第16、19章 |
+| 稳定性 | stability | 误差或扰动受到有界控制的性质 | 第4、16章 |
+| 无量纲化 | nondimensionalization | 使用特征尺度形成无量纲变量和参数 | 第2、17—20章 |
+| 无散场 | divergence-free field | 散度为零的向量场 | @sec-ch19 |
+| 物理单元 | physical cell | 网格中由几何映射得到的最高维实体 | 第12、13章 |
+| 稀疏矩阵 | sparse matrix | 大部分元素为零的矩阵 | @sec-ch15 |
+| 系统矩阵 | system matrix | 离散方程组的全局系数矩阵 | 第9、15章 |
+| 线搜索 | line search | 沿更新方向选择步长的全局化策略 | @sec-ch16 |
+| 形函数 | shape function | 在单元上插值自由度的基函数 | @sec-ch12–@sec-ch14 |
+| 形状 | shape | NML值各张量索引的范围 | @sec-ch6、附录B |
+| 虚功原理 | principle of virtual work | 通过虚位移建立力学平衡的变分原理 | 第4、18章 |
+| 旋度 | curl | 描述向量场局部旋转的微分算子 | 第11、20章 |
+| 压力规范 | pressure gauge | 选择不可压缩流动压力常数的约束 | @sec-ch19 |
+| 雅可比矩阵 | Jacobian matrix | 几何映射对参考坐标的导数矩阵 | 第13、14章 |
+| 一致切线 | consistent tangent | 与离散残量线性化一致的Jacobian | 第16、18章 |
+| 一致质量矩阵 | consistent mass matrix | 直接由质量双线性形式积分得到的矩阵 | 第15、16章 |
+| 有限单元法 | finite element method, FEM | 以分片有限维函数空间近似变分问题的方法 | 第4、12—16章 |
+| 有限体积法 | finite volume method, FVM | 以控制体积分守恒为基础的离散方法 | @sec-ch19 |
+| 有限元空间 | finite element space | 由网格、局部空间和自由度组装形成的空间 | @sec-ch12 |
+| 源项 | source term | PDE右端或内部生成项 | 第2、17、19章 |
+| 原生程序 | native program | C、Fortran等目标语言形成的可执行代码 |  |
+| 约束 | constraint | 对自由度、状态或解空间施加的关系 | 第3、15、19章 |
+| 运行时 | runtime | 执行装配、求解、状态管理和输入输出的系统 |  |
+| 载荷 | load | 进入弱形式右端的体、边界或点作用 | 第7、14、18章 |
+| 张量 | tensor | 按多个索引组织并遵循坐标变换规律的量 | 第6、18章 |
+| 张量缩并 | tensor contraction | 对一个或多个索引求和的运算 | 第6、11章 |
+| 正则性 | regularity | 解在Sobolev空间中的光滑程度 | 第3、4章 |
+| 支撑域 | support | 函数或计算场取非零值的区域 | 第3、8、12章 |
+| 制造解法 | method of manufactured solutions | 先选光滑解，再由方程生成源项与边界数据 | 附录E |
+| 质量矩阵 | mass matrix | 时间导数或惯性项离散形成的矩阵 | 第15、16章 |
+| 中间表示 | intermediate representation, IR | 编译前端和后端之间的程序表示 |  |
+| 终止条件 | termination criterion | 决定迭代或时间循环结束的条件 | 第9、10、16章 |
+| 主题索引 | subject index | 按主题连接术语与正文位置的检索表 | 本附录 |
+| 自然边界条件 | natural boundary condition | 由分部积分边界项进入弱形式的条件 | 第3、4章 |
+| 自由度 | degree of freedom, DOF | 唯一确定有限元函数的局部或全局量 | 第12、15章 |
+| 资源 | resource | 可命名、可引用并具有接口的语言对象 | 第5、8、11章 |
+| 计算场 | field | 定义在几何支撑域上的标量、向量或张量值 | @sec-ch6–@sec-ch8 |
+| 字面量 | literal | 直接写在源程序中的常量值 | @sec-ch6、附录A |
+| 组装 | assembly | 将单元局部贡献汇入全局代数系统 | 第9、14、15章 |
+| 最大范数 | maximum norm | 由最大绝对值定义的范数 |
+| 整体耦合 | monolithic coupling | 在一个代数系统中同时求解多个物理场 | 第10、16、21章 |
+
+## F.7 NML核心词汇表
+
+| NML词汇 | English category | 中文含义 | 主要位置 |
+|---|---|---|---|
+| `algorithm` | declaration | 算法声明 | @sec-ch9、附录A |
+| 后端 | backend | 目标代码生成程序，属后端侧配置 |  |
+| `boundary` | form domain kind | 边界形式类别 | 第3、7章 |
+| `cell` | mesh-entity term | 最高维网格实体 | 第12、13章 |
+| `complex` | type and constructor | 复数类型与构造函数 | 第6、20章、附录B |
+| `coor` | declaration | 坐标声明 | 第6、7章 |
+| `damping` | form contribution | 质量型或时间导数型贡献 | 第7、16、17章 |
+| `domain` | formula kind | 域公式种类 | 第2、7、13章 |
+| `element` | resource declaration | 有限元资源声明 | @sec-ch12 |
+| `formula` | declaration | 公式声明 | @sec-ch7、附录A |
+| `function` | resource declaration | 函数资源声明 | @sec-ch11 |
+| 端口 `#port(comp)` | port binding | 已有场或外部场的接收端口 | 第7、8、21章 |
+| `interface` | form domain kind | 界面形式类别 | 第7、17、21章 |
+| `load` | form contribution | 载荷贡献 | 第7、14章 |
+| `mass` | form contribution | 质量贡献 | 第7、16、17、18章 |
+| 旧版 `material_state` | state declaration（已废）| 材料历史改走 `mhs` 通道 | 第7、16、18章 |
+| 旧版 `measure` | declaration（已废）| 积分测度改由 `vol` 提供 | 第7、13章 |
+| `model` | declaration | 模型声明 | @sec-ch8、附录A |
+| 派生量 | derived quantity | 由表达式组合得到，不设资源种类 | @sec-ch11 |
+| `parameter` / `material` | declaration | 固定参数与材料性质 | @sec-ch6–@sec-ch8 |
+| 专用规范 | profile | 定义新资源种类的规范文档 | @sec-ch5 |
+| `quadrature` | resource declaration | 求积规则资源声明 | @sec-ch13 |
+| `solution` | algorithm output | 求解结果及其绑定 | 第9、10章 |
+| `stiffness` | form contribution | 刚度型贡献 | 第7、14章 |
+| `tensor` | type family | 张量类型族 | @sec-ch6、附录B |
+| `unknown` | declaration | 待求量声明 | @sec-ch7 |
+| `workflow` | declaration | 工作流声明 | @sec-ch10、附录A |
+
+### F.7.1 `domain`与`cell`
+
+`domain`表示PDE、函数空间和积分所依托的数学区域。`cell`表示网格中的最高维实体。域形式写成：
+
+```nml
+formula diffusion : domain
+  coor(x, y)
+  unknown(u)
+  vol = vol.xy()
+  stif = vol * ([u/x; u/x] + [u/y; u/y])
+end
+```
+
+单元积分执行时，运行时遍历属于该`domain`的`cell`。两个词分别表达数学层与网格层对象。
+
+### F.7.2 旧版 `unknowns`、`inputs`与`parameters`的对应写法（对照表）
+
+| 词汇 | 数据角色 | 典型例子 |
+|---|---|---|
+| `unknowns` | 旧版：当前方程组求解的场 | 位移、温度、速度、压力 |
+| `inputs` | 旧版：已有场、外部场或其他物理场结果 | 上一时间层温度、耦合温度场 |
+| `parameters` | 旧版：本次计算给定、由求解过程读取的量 | 弹性模量、导热系数、时间步 |
+
+### F.7.3 `mass`、`damping`、`stiffness`与`load`
+
+| 词汇 | 数学角色 | 常见来源 |
+|---|---|---|
+| `mass` | 与时间导数或惯性相关的质量贡献 | 热容量、密度、惯性 |
+| `damping` | 与速度型阻尼或耗散相关的贡献 | 黏性阻尼、Rayleigh阻尼 |
+| `stiffness` | 与当前未知量相关的空间或切线贡献 | 扩散、反应、弹性、非线性切线 |
+| `load` | 右端线性贡献 | 体源、热流、牵引、已知时间层 |
+
+## F.8 常用缩写
+
+| 缩写 | English | 中文 |
+|---|---|---|
+| ABI | application binary interface | 应用二进制接口 |
+| API | application programming interface | 应用程序接口 |
+| AST | abstract syntax tree | 抽象语法树 |
+| BC | boundary condition | 边界条件 |
+| CFD | computational fluid dynamics | 计算流体力学 |
+| CG | conjugate gradient | 共轭梯度法 |
+| CLI | command-line interface | 命令行接口 |
+| CN | Crank–Nicolson | Crank–Nicolson方法 |
+| CSR | compressed sparse row | 压缩稀疏行格式 |
+| DOF | degree of freedom | 自由度 |
+| EBNF | Extended Backus–Naur Form | 扩展巴科斯范式 |
+| FEM | finite element method | 有限单元法 |
+| FVM | finite volume method | 有限体积法 |
+| GMRES | generalized minimal residual method | 广义最小残量法 |
+| IR | intermediate representation | 中间表示 |
+| JSON | JavaScript Object Notation | JSON数据格式 |
+| MMS | method of manufactured solutions | 制造解法 |
+| MPI | Message Passing Interface | 消息传递接口 |
+| N-IR | NML intermediate representation | NML中间表示 |
+| NML | Numerical PDE Modeling Language | 数值PDE建模语言 |
+| ODE | ordinary differential equation | 常微分方程 |
+| PDE | partial differential equation | 偏微分方程 |
+| SIMD | single instruction, multiple data | 单指令多数据 |
+| SPD | symmetric positive definite | 对称正定 |
+| SUPG | streamline upwind/Petrov–Galerkin | 流线迎风Petrov–Galerkin方法 |
+| VTK | Visualization Toolkit format | VTK可视化数据格式 |
+
+## F.9 中文主题索引
+
+### F.9.1 A—C
+
+| 主题 | 位置 |
+|---|---|
+| AST | ；附录B |
+| backend | @sec-ch5；附录A、D |
+| cell | 第12、13章；附录A、F.7.1 |
+| complex | 第6、20章；附录A、B、E |
+| domain | 第2、3、7、13章；附录A、F.7.1 |
+| EBNF | 附录A |
+| formula | 第5、7、14章；附录A、D |
+| function | @sec-ch11；附录A、B |
+| port | 第7、8、10、21章；附录D、F.7.2 |
+| material_state（旧版）| 第7、16、18章；附录D |
+| measure（旧版）| 第7、13、14章；附录A、B |
+| model | 第5、8章；附录A、D |
+| N-IR |  |
+| derived quantity | @sec-ch11；附录A、B |
+| parameter | @sec-ch6–@sec-ch8；附录D、F.7.2 |
+| 专用规范 | @sec-ch5；附录A |
+| quadrature | 第13、14章；附录A、D |
+| solution | 第9、10章；附录A、D |
+| tensor | 第6、11、18、20章；附录A、B |
+| unknown | @sec-ch7–@sec-ch10；附录A、D、F.7.2 |
+| workflow | 第5、10章；附录A、D |
+| 边界条件 | 第3、4、13、15、17—21章；附录D |
+| 边界积分 | 第3、4、7、13、14章 |
+| 编译前端 |  |
+| 编译后端 |  |
+| 标准函数 | @sec-ch11；附录B |
+| 表达式优先级 | @sec-ch6；附录A |
+| 材料界面 | 第17、21章；附录E项目二 |
+| 材料状态 | 第7、16、18章；附录D |
+| 残量 | 第9、16章 |
+| 测度 | 第7、13、14章；附录A、B |
+| 测试函数 | 第3、4、7、14章 |
+| 初始条件 | 第3、10、16、17、18章 |
+| 磁场 | @sec-ch20 |
+| 错误信息 | 附录B |
+
+### F.9.2 D—J
+
+| 主题 | 位置 |
+|---|---|
+| 代数误差 | @sec-ch15 |
+| 单元核 | @sec-ch14 |
+| 单元装配 | 第9、14、15章 |
+| 导热 | 第17、21章；附录E项目二、三 |
+| 导数算子 | 第6、11、14章；附录B |
+| 等参单元 | 第12、13章 |
+| 迪里克雷边界 | 第3、4、15、17—21章 |
+| 电磁场 | @sec-ch20 |
+| 调试路径 | 附录B |
+| 动力学 | 第16、18章 |
+| 对称梯度 | 第11、18、21章 |
+| 对流—扩散 | @sec-ch19 |
+| 多场依赖图 | 第8、10、21章 |
+| 多物理场 | 第10、16、21章；附录C |
+| 二次单元 | 第12、13章；附录E项目一 |
+| 反力 | 第15、18章 |
+| 非线性材料 | 第16、18章 |
+| 非线性求解 | 第9、16章 |
+| 分部积分 | 第3、4、14章 |
+| 分区耦合 | 第10、16、21章；附录D |
+| 复共轭 | @sec-ch20；附录B |
+| 复数块系统 | @sec-ch20；附录E项目六 |
+| 高斯积分 | 第13、14章 |
+| 工作流调度 | 第10、21章 |
+| 共轭梯度法 | @sec-ch15；附录B |
+| 固定点迭代 | 第16、21章 |
+| 构建系统 |  |
+| 观测收敛阶 | 附录E |
+| 后处理 | @sec-ch17–@sec-ch21 |
+| 函数空间 | 第3、4、12、19章 |
+| 混合有限元 | 第4、15、19章；附录E项目五 |
+| 几何映射 | @sec-ch12–@sec-ch14 |
+| 计算图 | @sec-ch8 |
+| 接口条件 | 第17、21章 |
+
+### F.9.3 K—Q
+
+| 主题 | 位置 |
+|---|---|
+| 可压缩流动 | @sec-ch19延伸阅读 |
+| 拉格朗日单元 | @sec-ch12 |
+| 拉格朗日乘子 | 第4、15、19章 |
+| 离散误差 | 第4、16章 |
+| 连续性 | 第3、4章 |
+| 量纲 | 第6、11、17—21章；附录B |
+| 线弹性 | 第4、14、15、18、21章；附录E项目四 |
+| 线性求解器 | 第9、15章 |
+| 名称空间 | 第6、8、11章 |
+| 名称解析 | @sec-ch6；附录B |
+| 模型层 | 第5、8章 |
+
+| 内建环境 | 第6、11章；附录B |
+| 能量范数 | 第4、18章 |
+| 能量泛函 | @sec-ch4 |
+| 牛顿迭代 | 第9、16、18、21章 |
+| 偏微分方程分类 | 第1、2章 |
+| 平面应变 | @sec-ch18 |
+| 平面应力 | @sec-ch18 |
+| Poisson方程 | 第2—4、7、14、15、17章；附录C、E |
+| 强形式 | 第2—4、17—21章；附录C、D、E |
+| 强制性 | 第3、4章 |
+| 求积规则 | 第13、14章；附录A、B |
+| 求解状态 | 第9、10、16章 |
+| 区域分区 | 第8、17、21章 |
+| 权函数 | @sec-ch4 |
+
+### F.9.4 R—Z
+
+| 主题 | 位置 |
+|---|---|
+| 热传导 | 第17、21章；附录C、E |
+| 热力耦合 | 第10、16、21章；附录C、D |
+| Robin边界 | 第3、7、17章；附录C、E |
+| 弱导数 | @sec-ch3 |
+| 弱形式 | 第3、4、7、14、17—21章；附录C—E |
+| 时间积分 | 第10、16、17、18章；附录E项目三 |
+| 时间收敛阶 | @sec-ch16；附录E项目三 |
+| 实虚拆分 | @sec-ch20；附录E项目六 |
+| 收敛阶 | 第4、16章；附录E |
+| 数据端口 | 第7、8、10、21章 |
+| 数值积分 | 第13、14章 |
+| 数值误差 | 第4、16章 |
+| 双线性形式 | 第3、4、7、17、18章 |
+| 速度—压力混合系统 | 第15、19章；附录E项目五 |
+| 算法层 | 第5、9章 |
+| 条件数 | @sec-ch15 |
+| 通量 | 第3、7、13、17、19章 |
+| 外部调用 | @sec-ch11；附录D |
+| 网格加密 | @sec-ch12；附录E |
+| 稳定化 | 第16、19章；附录E项目五 |
+| 稳定性 | 第3、4、16、19章 |
+| 无散速度 | @sec-ch19；附录E项目五 |
+| 稀疏矩阵 | @sec-ch15 |
+| 线搜索 | @sec-ch16 |
+| 形函数 | @sec-ch12–@sec-ch14 |
+| 形状推导 | @sec-ch6；附录B |
+| 旋度空间 | 第3、12、20章 |
+| 压力规范 | @sec-ch19；附录E项目五 |
+| 雅可比矩阵 | 第13、14章 |
+| 一致切线 | 第16、18章 |
+| 有限单元法 | 第4、12—16章 |
+| 有限体积法 | @sec-ch19 |
+| 源项 | 第2、3、7、17、19、20章 |
+| 原生C |  |
+| 原生Fortran | ；附录D |
+| 约束施加 | 第9、15、19章 |
+| 运行时 |  |
+| 载荷向量 | 第14、15章 |
+| 张量缩并 | 第6、11、14、18章；附录B |
+| 制造解法 | 附录C、E |
+| 中间表示 |  |
+| 自然边界 | 第3、4、7章 |
+| 自由度 | 第12、15章 |
+| 资源系统 | 第8、11章 |
+| 场依赖 | 第7、8、10、21章 |
+| 组装 | 第9、14、15章 |
+| 整体耦合 | 第10、16、21章 |
+
+## F.10 英文主题索引
+
+| English term | 中文术语 | 位置 |
+|---|---|---|
+| abstract syntax tree | 抽象语法树 |  |
+| algorithm | 算法 | 第5、9章；附录A |
+| assembly | 组装 | 第9、14、15章 |
+| backend | 后端 | @sec-ch5 |
+| basis function | 基函数 | @sec-ch12 |
+| bilinear form | 双线性形式 | 第3、4、7章 |
+| boundary condition | 边界条件 | 第3、17—21章 |
+| cell | 最高维网格实体 | 第12、13章；F.7.1 |
+| coercivity | 强制性 | 第3、4章 |
+| complex number | 复数 | 第6、20章；附录B |
+| consistency | 一致性 | 第4、13、16章 |
+| convergence | 收敛 | 第4、16章 |
+| coupling | 耦合 | 第10、16、21章 |
+| degree of freedom | 自由度 | 第12、15章 |
+| Dirichlet boundary condition | 迪里克雷边界条件 | 第3、15、17—21章 |
+| discretization | 离散 | 第4、12—16章 |
+| domain | 区域 | 第2、3、7章；F.7.1 |
+| element | 单元 | @sec-ch12–@sec-ch14 |
+
+| finite element method | 有限单元法 | 第4、12—16章 |
+| formula | 公式 | 第5、7章；附录A |
+| function space | 函数空间 | 第3、4章 |
+| Galerkin method | Galerkin方法 | @sec-ch4 |
+| geometry mapping | 几何映射 | 第12、13章 |
+| gradient | 梯度 | 第3、6、11章 |
+| 端口 #port(comp) | 场端口 | 第7、8、21章 |
+| integration by parts | 分部积分 | 第3、4章 |
+| interface condition | 接口条件 | 第17、21章 |
+| Jacobian matrix | 雅可比矩阵 | 第13、14章 |
+| linear solver | 线性求解器 | 第9、15章 |
+| material state | 材料状态 | 第7、16、18章 |
+| 旧版 measure | 测度（已废）| 第7、13章 |
+| mesh | 网格 | 第12、13章 |
+| mixed finite element | 混合有限元 | 第4、19章 |
+| model | 模型 | 第5、8章 |
+| monolithic coupling | 整体耦合 | 第10、16、21章 |
+| name resolution | 名称解析 | @sec-ch6 |
+| natural boundary condition | 自然边界条件 | 第3、4章 |
+| Neumann boundary condition | Neumann边界条件 | 第3、17、18章 |
+| nonlinear iteration | 非线性迭代 | 第9、16章 |
+| numerical quadrature | 数值积分 | 第13、14章 |
+| 算子 | @sec-ch11 |
+| parameter / material | @sec-ch6–@sec-ch8 |
+| partitioned coupling | 分区耦合 | 第10、16、21章 |
+| Poisson equation | Poisson方程 | 第2、17章 |
+| 专用规范 | @sec-ch5 |
+| quadrature rule | 求积规则 | @sec-ch13 |
+| residual | 残量 | 第9、16章 |
+| resource | 资源 | 第5、8、11章 |
+| Robin boundary condition | Robin边界条件 | 第3、17章 |
+| shape | 形状 | @sec-ch6；附录B |
+| solution | 解与求解结果 | 第9、10章 |
+| stability | 稳定性 | 第4、16章 |
+| stiffness matrix | 刚度矩阵 | 第14、15章 |
+| strong form | 强形式 | @sec-ch2–@sec-ch4 |
+| tensor | 张量 | 第6、18章 |
+| test function | 测试函数 | 第3、4、7章 |
+| time discretization | 时间离散 | @sec-ch16 |
+| trial function | 试探函数 | 第3、4章 |
+| type | 类型 | @sec-ch6；附录B |
+| unknown | 待求量声明 | @sec-ch7 |
+| weak derivative | 弱导数 | @sec-ch3 |
+| weak form | 弱形式 | 第3、4、7章 |
+| workflow | 工作流 | 第5、10章 |
+
+## F.11 符号与术语使用规则
+
+1. 同一章内保持一个符号对应一个主要对象；
+2. 向量采用粗体，二阶及高阶张量采用粗体或黑板粗体；
+3. 计算区域写作$\Omega$，参考区域写作$\widehat\Omega$；
+4. 外法向写作$\boldsymbol n$；
+5. 连续场写作$u$，离散场写作$u_h$；
+6. 时间层使用上标$n$，非线性迭代使用上标$k$；
+7. 局部单元量使用上标$e$，全局量省略该上标；
+8. 强形式、弱形式和离散代数系统分别使用方程、形式和矩阵记号；
+9. 中文专业术语首次出现时附英文，后续采用稳定中文术语；
+10. NML保留字使用等宽字体，并保持全书统一拼写。
+
+## F.12 交叉检索示例
+
+读者希望查找“已经算出的温度场如何传入力学模型”，可以按照以下路径：
+
+```text
+术语表：数据端口（data port）
+    ↓
+NML词汇表：场端口
+    ↓
+主题索引：场依赖、多物理场、热力耦合
+    ↓
+正文：第7、8、10、21章
+    ↓
+实践：附录C项目六、附录D.7.2
+```
+
+读者希望查找“Poisson误差阶”，可以按照以下路径：
+
+```text
+符号表：h、u_h、p_obs
+    ↓
+术语表：制造解法、收敛阶、L2范数、H1半范
+    ↓
+正文：误差与收敛相关内容
+    ↓
+实践：附录E项目一
+```
+
+读者希望查找“domain与cell的差别”，可以直接阅读F.7.1，并继续查阅第7、12、13章和附录A。

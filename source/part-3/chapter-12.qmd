@@ -1,0 +1,647 @@
+# 第十二章 有限元空间（Finite Element Space）、插值（Interpolation）与参考单元（Reference Cell） {#sec-ch12}
+
+## 本章学习目标（Learning Objectives）
+
+完成本章后，读者能够：
+
+1. 从网格、局部多项式空间和自由度构造有限元空间；
+2. 说明有限元三元组与单值性（unisolvence）；
+3. 推导局部插值算子和全局有限元展开；
+4. 写出一次线单元、三节点三角形和双线性四边形的形函数；
+5. 区分胞元、参考单元、物理单元和有限元资源；
+6. 建立局部自由度与全局自由度的编号关系；
+7. 说明向量空间、混合空间和保形空间的连续性要求；
+8. 在 NML 模型里用逻辑名选择 `element` 与 `quadrature` 资源。
+
+## 12.1 从函数空间到有限维空间
+
+@sec-ch3把偏微分方程（partial differential equation, PDE）的解放在函数空间中，@sec-ch4把强形式（strong form）转化为弱形式（weak form）。有限元方法（finite element method, FEM）选择一个有限维子空间，用有限个系数近似未知函数。
+
+设连续试验空间为$V$，有限元空间为
+
+$$
+V_h\subset V,
+\qquad
+\dim V_h=N_h<\infty.
+$$ {#eq-12-1}
+
+选取全局基函数$\{\phi_i\}_{i=1}^{N_h}$后，离散解写为
+
+$$
+u_h(\boldsymbol x)
+=\sum_{i=1}^{N_h}U_i\phi_i(\boldsymbol x).
+$$ {#eq-12-2}
+
+系数$U_i$组成全局自由度向量（global degree-of-freedom vector）。连续无限维问题由此转化为有限维代数问题。
+
+有限元空间同时包含三类信息：
+
+- 网格拓扑（mesh topology）；
+- 单元局部逼近（element-local approximation）；
+- 跨单元自由度识别（interelement DOF identification）。
+
+## 12.2 网格与网格实体
+
+设$\Omega\subset\mathbb R^d$为计算区域。网格（mesh）记为
+
+$$
+\mathcal T_h=\{K\},
+\qquad
+\overline\Omega=\bigcup_{K\in\mathcal T_h}\overline K.
+$$ {#eq-12-3}
+
+其中，$K$为物理胞元（physical cell），即网格中的最高维实体。零维、一维、二维和三维网格实体分别为顶点、边、面和胞元。
+
+### 12.2.1 协调网格
+
+协调网格（conforming mesh）中，两个不同胞元闭包的交集具有完整实体结构：
+
+$$
+\overline K_1\cap\overline K_2
+\in\{\varnothing,\text{公共顶点},\text{公共边},\text{公共面}\}.
+$$ {#eq-12-4}
+
+这种结构使相邻胞元可以通过共享实体识别自由度。
+
+### 12.2.2 网格尺度
+
+定义局部网格尺度和全局网格尺度为
+
+$$
+h_K=\operatorname{diam}(K),
+\qquad
+h=\max_{K\in\mathcal T_h}h_K.
+$$ {#eq-12-5}
+
+一族网格的形状正则性（shape regularity）限制胞元退化。对单纯形网格，常用条件为
+
+$$
+\frac{h_K}{\rho_K}\le C_{\mathrm{shape}},
+$$ {#eq-12-6}
+
+其中，$\rho_K$为胞元内切球半径。形状正则性为插值估计和收敛分析提供统一常数。
+
+### 12.2.3 `cell`的语义
+
+NML中的`cell`表示网格最高维实体（top-dimensional mesh entity）。二维四边形网格中的每个四边形是一个`cell`，三维四面体网格中的每个四面体也是一个`cell`。
+
+`domain`表示数学积分域（integration domain）。域公式写为：
+
+```nml
+formula poisson : domain
+  coor(x, y)
+  unknown(u)
+  material(k = 1.0)
+  vol = vol.xy()
+  stif = k * vol * ([u/x; u/x] + [u/y; u/y])
+  load = vol * [u]
+end
+```
+
+`element`表示有限元资源（finite element resource）。它规定参考节点、形函数和局部实体结构。
+
+## 12.3 有限元三元组
+
+一个有限元（finite element）通常表示为三元组
+
+$$
+(K,P_K,\Sigma_K),
+$$ {#eq-12-7}
+
+其中：
+
+- $K$为单元区域；
+- $P_K$为局部函数空间（local function space）；
+- $\Sigma_K=\{\sigma_1,\ldots,\sigma_m\}$为局部自由度集合（local DOF set）。
+
+自由度是作用在函数上的线性泛函。节点值、边上的切向积分、面上的法向通量和单元矩都可以成为自由度。
+
+### 12.3.1 单值性
+
+若
+
+$$
+\sigma_i(p)=0,
+\quad i=1,\ldots,m
+\quad\Longrightarrow\quad
+p=0,
+$$ {#eq-12-8}
+
+则称自由度集合$\Sigma_K$对$P_K$具有单值性（unisolvence）。单值性意味着一组自由度值能够唯一确定局部函数。
+
+### 定理12-1（局部基函数的存在唯一性）
+
+设$\dim P_K=m$，并且$\Sigma_K$对$P_K$单值，则存在唯一一组基函数$\{N_j\}_{j=1}^m\subset P_K$，满足
+
+$$
+\sigma_i(N_j)=\delta_{ij}.
+$$ {#eq-12-9}
+
+**证明。** 取$P_K$的一组基$\{p_j\}_{j=1}^m$，构造矩阵$A_{ij}=\sigma_i(p_j)$。单值性说明$A\boldsymbol c=0$仅有零解，因此$A$可逆。令
+
+$$
+N_j=\sum_{k=1}^{m}(A^{-1})_{kj}p_k,
+$$ {#eq-12-10}
+
+便有$\sigma_i(N_j)=\delta_{ij}$。矩阵逆的唯一性给出局部基的唯一性。$\blacksquare$
+
+## 12.4 局部插值
+
+给定局部自由度，局部插值算子（local interpolation operator）定义为
+
+$$
+I_Kv=\sum_{a=1}^{m}\sigma_a(v)N_a.
+$$ {#eq-12-11}
+
+@eq-12-9直接给出
+
+$$
+\sigma_i(I_Kv)=\sigma_i(v).
+$$ {#eq-12-12}
+
+插值函数在全部局部自由度上保持原函数数据。
+
+### 12.4.1 节点型插值
+
+Lagrange单元（Lagrange element）的自由度为节点值：
+
+$$
+\sigma_a(v)=v(\boldsymbol x_a).
+$$ {#eq-12-13}
+
+对应形函数（shape function）满足Kronecker性质
+
+$$
+N_a(\boldsymbol x_b)=\delta_{ab}.
+$$ {#eq-12-14}
+
+局部离散场写为
+
+$$
+u_h|_K=\sum_{a=1}^{m}U_a^K N_a^K.
+$$ {#eq-12-15}
+
+### 12.4.2 单位分解与常数重现
+
+节点型Lagrange基通常满足单位分解（partition of unity）：
+
+$$
+\sum_{a=1}^{m}N_a(\boldsymbol x)=1.
+$$ {#eq-12-16}
+
+由此得到
+
+$$
+I_Kc=c,
+\qquad
+\sum_{a=1}^{m}\nabla N_a=\boldsymbol0.
+$$ {#eq-12-17}
+
+常数重现（constant reproduction）是分片试验（patch test）和一致性分析的重要基础。
+
+## 12.5 参考单元
+
+参考单元（reference cell）是定义局部节点、形函数、边界实体和积分规则的标准参数域，记为$\widehat K$。每个物理单元$K$通过映射
+
+$$
+F_K:\widehat K\longrightarrow K
+$$ {#eq-12-18}
+
+与参考单元连接。几何映射将在@sec-ch13展开。
+
+### 12.5.1 常用参考单元
+
+| 中文名称 | English term | 维数 | 参考区域 |
+|---|---|---:|---|
+| 参考线段 | reference interval | 1 | $[-1,1]$ |
+| 参考三角形 | reference triangle | 2 | $r\ge0,s\ge0,r+s\le1$ |
+| 参考四边形 | reference quadrilateral | 2 | $[-1,1]^2$ |
+| 参考四面体 | reference tetrahedron | 3 | 标准三维单纯形 |
+| 参考六面体 | reference hexahedron | 3 | $[-1,1]^3$ |
+| 参考棱柱 | reference wedge | 3 | 参考三角形$\times[-1,1]$ |
+
+维数相同的参考单元可以具有不同拓扑。三角形与四边形都属于二维参考单元，它们具有不同节点结构、形函数空间和积分规则。
+
+### 12.5.2 参考单元与有限元资源
+
+有限元资源包含：
+
+- 参考维数；
+- 参考节点坐标；
+- 局部形函数；
+- 局部边或面；
+- 边界基资源；
+- 局部自由度顺序。
+
+上述项构成 `element` 资源的内容。普通建模者**只引用逻辑名**（`elem = q4`、`quad = g2`），不把 `element` / `quadrature` 的资源定义当作主业来写；标准库作者才维护这些资源。资源名称应表达有限元族与阶数，例如：
+
+```text
+l2
+t3
+q4
+tet4
+hex8
+```
+
+## 12.6 一次线单元
+
+在参考线段$r\in[-1,1]$上，两个节点为$-1$和$1$。一次形函数为
+
+$$
+N_1(r)=\frac{1-r}{2},
+\qquad
+N_2(r)=\frac{1+r}{2}.
+$$ {#eq-12-19}
+
+它们满足节点插值条件和单位分解。
+
+一维胞元的边界实体为零维端点，由单节点列表描述。
+
+## 12.7 三节点三角形
+
+参考三角形节点为
+
+$$
+(r_a,s_a)=(0,0),(1,0),(0,1).
+$$ {#eq-12-20}
+
+局部空间为
+
+$$
+P_1(\widehat K)=\operatorname{span}\{1,r,s\}.
+$$ {#eq-12-21}
+
+三个形函数为
+
+$$
+N_1=1-r-s,
+\qquad
+N_2=r,
+\qquad
+N_3=s.
+$$ {#eq-12-22}
+
+## 12.8 双线性四边形
+
+参考四边形采用$(r,s)\in[-1,1]^2$。四个节点按逆时针顺序排列：
+
+$$
+(r_a,s_a)=(-1,-1),(1,-1),(1,1),(-1,1).
+$$ {#eq-12-23}
+
+局部空间为张量积空间
+
+$$
+Q_1(\widehat K)
+=\operatorname{span}\{1,r,s,rs\}.
+$$ {#eq-12-24}
+
+形函数为
+
+$$
+\begin{aligned}
+N_1&=\tfrac14(1-r)(1-s),&
+N_2&=\tfrac14(1+r)(1-s),\\
+N_3&=\tfrac14(1+r)(1+s),&
+N_4&=\tfrac14(1-r)(1+s).
+\end{aligned}
+$$ {#eq-12-25}
+
+形函数表达式为参考导数提供符号来源。编译器可以计算$\partial N_a/\partial r$和$\partial N_a/\partial s$。
+
+## 12.9 局部自由度与全局自由度
+
+对胞元$K_e$，设局部自由度编号为$a=1,\ldots,n_e$。局部—全局映射（local-to-global map）定义为
+
+$$
+g_e(a)=I,
+\qquad
+I\in\{1,\ldots,N_h\}.
+$$ {#eq-12-26}
+
+于是
+
+$$
+U_a^e=U_{g_e(a)}.
+$$ {#eq-12-27}
+
+### 12.9.1 节点型标量场
+
+节点型标量Lagrange场通过网格节点识别自由度。两个胞元共享同一物理节点时，相关局部节点映射到同一全局自由度。
+
+### 12.9.2 向量场
+
+对于$n_c$分量向量场，局部自由度可表示为$(a,c)$：
+
+$$
+g_e(a,c)=I,
+\qquad
+a=1,\ldots,n_e,
+\quad c=1,\ldots,n_c.
+$$ {#eq-12-28}
+
+节点优先布局（node-major layout）的一种局部编号为
+
+$$
+i(a,c)=n_c(a-1)+c.
+$$ {#eq-12-29}
+
+分量优先布局（component-major layout）也可以形成合法实现。资源与计算场模式需要固定选定顺序，使局部核、装配和结果重建共享同一解释。
+
+### 12.9.3 带方向自由度
+
+棱单元和面元的自由度带有实体方向。局部—全局映射可以写为
+
+$$
+U_a^e=s_{e,a}U_{g_e(a)},
+\qquad s_{e,a}\in\{-1,1\}.
+$$ {#eq-12-30}
+
+符号$s_{e,a}$使相邻胞元对共享边或共享面的方向解释保持一致。
+
+## 12.10 全局有限元空间
+
+给定网格与局部空间，全局有限元空间写为
+
+$$
+V_h=
+\left\{
+v_h\in V:
+v_h|_K\in P_K,
+\ \forall K\in\mathcal T_h
+\right\}.
+$$ {#eq-12-31}
+
+跨单元连续性由自由度识别和目标函数空间共同确定。
+
+### 12.10.1 $H^1$保形空间
+
+对于$H^1$保形有限元（conforming finite element），共享节点上的函数值自由度被识别。离散函数在单元界面上保持值连续。
+
+标量Poisson和热传导常使用
+
+$$
+V_h\subset H^1(\Omega).
+$$ {#eq-12-32}
+
+### 12.10.2 向量$H^1$空间
+
+向量空间可以由标量基逐分量构造：
+
+$$
+\boldsymbol u_h
+=\sum_{a=1}^{N_h}
+N_a
+\begin{bmatrix}
+U_{a,1}\\ \vdots\\ U_{a,d}
+\end{bmatrix}.
+$$ {#eq-12-33}
+
+小应变线弹性和连续Galerkin速度场常采用$[H^1(\Omega)]^d$的有限维子空间。
+
+### 12.10.3 混合空间
+
+混合有限元方法（mixed finite element method）为不同未知场选择不同空间：
+
+$$
+(\boldsymbol u_h,p_h)\in V_h\times Q_h.
+$$ {#eq-12-34}
+
+Stokes问题和不可压缩弹性需要满足离散inf-sup条件（discrete inf-sup condition）：
+
+$$
+\inf_{q_h\in Q_h}
+\sup_{\boldsymbol v_h\in V_h}
+\frac{b(\boldsymbol v_h,q_h)}
+{\|\boldsymbol v_h\|_V\|q_h\|_Q}
+\ge\beta_h>0.
+$$ {#eq-12-35}
+
+空间配对、稳定化和压力规范共同决定混合离散的稳定性。
+
+## 12.11 保形空间与Piola映射
+
+不同函数空间要求保持不同界面量。
+
+| 连续空间 | English space | 共享实体上的连续量 | 典型自由度 |
+|---|---|---|---|
+| $H^1$ | Sobolev space $H^1$ | 函数值 | 节点值 |
+| $H(\mathrm{curl})$ | curl-conforming space | 切向分量 | 边切向积分 |
+| $H(\mathrm{div})$ | divergence-conforming space | 法向分量 | 面法向通量 |
+| $L^2$ | square-integrable space | 无跨胞元连续要求 | 单元矩或局部系数 |
+
+### 12.11.1 $H(\mathrm{curl})$映射
+
+协变Piola映射（covariant Piola mapping）为
+
+$$
+\boldsymbol v(\boldsymbol x)
+=J_K^{-\mathsf T}\widehat{\boldsymbol v}(\widehat{\boldsymbol x}).
+$$ {#eq-12-36}
+
+它保持切向结构，适用于Nédélec棱单元（Nédélec edge element）。
+
+### 12.11.2 $H(\mathrm{div})$映射
+
+逆变Piola映射（contravariant Piola mapping）为
+
+$$
+\boldsymbol v(\boldsymbol x)
+=\frac{1}{\det J_K}
+J_K\widehat{\boldsymbol v}(\widehat{\boldsymbol x}).
+$$ {#eq-12-37}
+
+它保持法向通量，适用于Raviart–Thomas单元（Raviart–Thomas element）。
+
+节点型Lagrange、Nédélec和Raviart–Thomas单元具有不同自由度拓扑，可分别按逻辑名选用。
+
+## 12.12 插值误差与逼近阶
+
+设$I_hu$为$p$次有限元插值。对形状正则网格和足够光滑的$u$，典型估计为
+
+$$
+\|u-I_hu\|_{H^m(K)}
+\le C h_K^{p+1-m}
+|u|_{H^{p+1}(K)},
+\qquad 0\le m\le p+1.
+$$ {#eq-12-38}
+
+对强制椭圆问题，Céa估计（Céa estimate）把离散误差控制在最佳逼近误差范围内：
+
+$$
+\|u-u_h\|_V
+\le\frac{M}{\alpha}
+\inf_{v_h\in V_h}\|u-v_h\|_V.
+$$ {#eq-12-39}
+
+一次$H^1$保形单元在典型正则性条件下具有
+
+$$
+\|u-u_h\|_{H^1(\Omega)}=O(h),
+\qquad
+\|u-u_h\|_{L^2(\Omega)}=O(h^2).
+$$ {#eq-12-40}
+
+第二个估计还需要对偶问题正则性。@sec-ch17将通过Poisson实例计算观测收敛阶（observed order of convergence）。
+
+## 12.13 在NML中选择有限元空间
+
+`model`通过`elem`与`quad`属性选择默认有限元资源与积分规则的逻辑名：
+
+```nml
+model poisson_q4
+  coor = xy
+  elem = q4
+  quad = g2
+
+  field
+    #u ell
+      poisson
+    end
+  end
+end
+```
+
+模型连接形成以下离散链：
+
+$$
+\text{mesh cell}
+\longrightarrow
+\text{element resource}
+\longrightarrow
+\text{local DOFs}
+\longrightarrow
+\text{global field space}.
+$$ {#eq-12-41}
+
+计算场需要与有限元资源共同确定：
+
+- 值类型和分量数；
+- 连续性类别；
+- 局部自由度布局；
+- 局部—全局映射；
+- 边界自由度提取方式。
+
+多个计算场可以选择不同资源。公式层用 `elem(q1 -> p)` 形式按未知量选择不同单元族（per-unknown），模型层只写公共默认 `elem`：
+
+```nml
+model mixed_flow
+  coor = xy
+  elem = q4
+
+  field
+    #velocity ell
+      momentum
+    end
+
+    #pressure ell
+      continuity
+    end
+  end
+end
+```
+
+具名有限元单元使混合空间配对在模型中直接可见。其中 `momentum` / `continuity` 公式分别承载速度（如 `taylor_hood.p2_vector`）与压力（如 `taylor_hood.p1_scalar`）单元族，其形函数与积分规则由逻辑名解析。
+
+## 12.14 有限元单元的数学检查
+
+有限元资源可以依次检查以下性质：
+
+1. 节点数、节点坐标和形函数数量一致；
+2. 坐标数量等于参考维数；
+3. 形函数只使用已声明参考坐标；
+4. 节点插值矩阵满足目标自由度关系；
+5. 形函数满足目标多项式重现；
+6. 局部边和面覆盖完整且顺序明确；
+7. 边界基的维数和节点数与父实体相容；
+8. 局部自由度顺序与计算场模式相容。
+
+对节点型单元，插值矩阵为
+
+$$
+V_{ab}=N_b(\widehat{\boldsymbol x}_a).
+$$ {#eq-12-42}
+
+Lagrange节点基满足$V=I$。对于一般自由度型单元，使用矩阵$V_{ab}=\sigma_a(N_b)$完成同类检查。
+
+## 12.15 常见错误与排查（Common Errors and Troubleshooting）
+
+### 12.15.1 把胞元写成形式类别
+
+**现象：** 域积分公式使用`cell`作为冒号后的类别。
+
+**排查：** 域积分使用`domain`。`cell`用于网格实体遍历与拓扑描述。
+
+### 12.15.2 节点顺序与形函数顺序不同
+
+**现象：** 形函数在预期节点上无法取得Kronecker值。
+
+**排查：** 统一节点编号与形函数、边界实体的局部编号。
+
+### 12.15.3 同维参考单元混用
+
+**现象：** 三角形网格连接到四边形有限元单元。
+
+**排查：** 同时核对参考拓扑、维数、节点数和网格胞元类型。
+
+### 12.15.4 向量分量布局不一致
+
+**现象：** 位移或速度分量在局部矩阵中错位。
+
+**排查：** 统一计算场模式、局部索引公式、装配映射和结果输出中的分量顺序。
+
+### 12.15.5 混合空间缺少稳定性设计
+
+**现象：** 压力场出现明显格点振荡，或块系统包含额外零空间。
+
+**排查：** 选择满足离散inf-sup条件的空间配对，或采用具有明确参数的稳定化形式。
+
+### 12.15.6 带方向自由度缺少符号
+
+**现象：** 相邻胞元在共享边或共享面上的切向、法向量不连续。
+
+**排查：** 在局部—全局映射中加入方向符号或置换，并使用统一实体方向。
+
+### 12.15.7 插值阶与解正则性不匹配
+
+**现象：** 观测阶低于理想多项式阶对应值。
+
+**排查：** 同时检查解正则性、网格形状、几何映射、积分精度和边界近似。
+
+## 12.16 练习与项目（Exercises and Projects）
+
+### 基础练习
+
+1. 检查一次线单元形函数的节点插值条件和单位分解。
+2. 推导三节点三角形形函数，并计算其参考梯度。
+3. 检查Q4四个形函数满足@eq-12-14与@eq-12-16。
+4. 说明`cell`、reference cell、physical cell和`element`的区别。
+
+### 进阶练习
+
+5. 为两个相邻Q4胞元建立局部—全局节点映射。
+6. 为二维位移场分别写出节点优先和分量优先局部编号。
+7. 证明定理12-1。
+8. 为速度—压力混合问题写出空间配对和离散inf-sup条件。
+9. 比较$H^1$、$H(\mathrm{curl})$和$H(\mathrm{div})$空间的共享实体连续量。
+
+### 综合项目
+
+10. 编写`l2`、`t3`和`q4`资源，并逐项检查节点、形函数与边界实体（注意资源名不含点号、面编号从0开始）。
+11. 建立一个包含标量场和二维向量场的NML模型，给出每个计算场的局部自由度布局。
+12. 为最低阶Nédélec单元设计资源模式，列出边方向、切向自由度与协变Piola映射所需信息。
+
+## 12.17 学习检查表（Learning Checklist）
+
+- [ ] 我能定义有限元三元组与单值性。
+- [ ] 我能从自由度构造局部插值算子。
+- [ ] 我能写出L2、T3和Q4形函数。
+- [ ] 我能区分胞元、参考单元、物理单元和有限元资源。
+- [ ] 我能建立标量场和向量场的局部—全局映射。
+- [ ] 我能说明混合空间的离散稳定性条件。
+- [ ] 我能说明两类Piola映射保持的连续量。
+- [ ] 我能在`model`中用逻辑名选择`elem`与`quad`资源。
+
+## 12.18 本章小结（Chapter Summary）
+
+有限元空间由网格、局部函数空间、自由度和跨胞元识别共同构成。有限元三元组为局部逼近提供数学定义，单值性保证自由度能够唯一确定局部函数，插值算子把连续函数映射到有限维空间。参考单元统一节点、形函数和局部实体，局部—全局映射形成全局离散场。Lagrange空间保持函数值连续，混合空间需要稳定的计算场配对，$H(\mathrm{curl})$与$H(\mathrm{div})$空间通过方向自由度和Piola映射保持切向或法向结构。NML的`element`资源按逻辑名引用，普通建模者只写逻辑名。

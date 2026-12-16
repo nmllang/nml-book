@@ -1,0 +1,12 @@
+# 附录导读（Appendix Guide） {#app-guide}
+
+附录A—F为全书学习、编程实践和扩展开发提供集中参考。
+
+| 附录 | 中文主题 | English Theme | 主要用途 |
+|---|---|---|---|
+| 附录A | NML语法速查与EBNF | Syntax Quick Reference and EBNF | 查找声明格式、语法结构与完整产生式 |
+| 附录B | 类型、算子、内建函数与错误信息 | Types, Operators, Intrinsics, and Messages | 查找类型规则、运算语义与提示信息 |
+| 附录C | 练习提示与项目任务 | Exercise Hints and Project Tasks | 组织章后练习与综合项目 |
+| 附录D | FEPG到NML迁移指南 | FEPG-to-NML Migration Guide | 阅读旧工程并转换为现行NML表达 |
+| 附录E | 标准项目与原编号对照 | Benchmark Projects and Original Identifiers | 选择典型算例并定位既有项目文件 |
+| 附录F | 符号表、术语表与主题索引 | Symbols, Glossary, and Subject Indexes | 统一符号、术语与交叉检索路径 |

@@ -1,0 +1,1382 @@
+# 第二十章 电磁场（Electromagnetic Field）、时谐问题（Time-Harmonic Problem）与复数系统（Complex-Valued System） {#sec-ch20}
+
+## 本章学习目标（Learning Objectives）
+
+完成本章后，读者能够：
+
+1. 写出静电势方程及其弱形式；
+2. 说明相量、时谐约定和复数场的关系；
+3. 推导复数扩散方程的复数弱形式；
+4. 区分双线性形式与半双线性形式；
+5. 把复线性系统转换为实部—虚部块系统；
+6. 解释原生复数与实虚分离两种后端表示；
+7. 使用幅值、相位、耗散和频率极限阅读复数结果；
+8. 写出三维时谐Maxwell电场方程；
+9. 说明H(curl)空间与切向连续性；
+10. 构造最低阶Nédélec棱单元的自由度和基函数；
+11. 说明边方向、协变Piola映射与curl变换；
+12. 区分PEC、PMC、阻抗和端口边界；
+13. 使用NML以「实部/虚部拆分」表达时谐问题，并用a-φ法表达时谐Maxwell；
+14. 组织一个从标量时谐扩散到三维Maxwell的学习项目。
+
+## 20.1 电磁应用的语言身份
+
+电磁问题的数值身份包含：
+
+$$
+\mathcal E
+=
+(\Omega,\mathcal U,\omega,
+\boldsymbol\varepsilon,\boldsymbol\mu,\boldsymbol\sigma,
+\Gamma,\chi_t,\chi_c,\mathcal A),
+$$ {#eq-20-1}
+
+其中：
+
+- $\mathcal U$为场变量与势变量；
+- $\omega$为角频率；
+- $\boldsymbol\varepsilon$为介电参数；
+- $\boldsymbol\mu$为磁导参数；
+- $\boldsymbol\sigma$为电导参数；
+- $\Gamma$为边界分类；
+- $\chi_t$为时谐约定；
+- $\chi_c$为复数表示；
+- $\mathcal A$为求解与扫描算法。
+
+时谐约定、复共轭规则、边方向和后端布局都需要在模型中清楚表达。
+
+> **v0.5 复数约定（贯穿全章）**：语言层**没有** `complex(...)` 工厂函数，**不引入复未知量**。复数仅有两种存在形式——`cplx` 类型与 `|re; im|` 复数字面量。时谐问题的标准路线是**把复值场 $u=u_r+\mathrm i u_i$ 拆成两个实未知量**，弱形式写成实部方程与虚部方程两组，在 `formula` 里一起装配成 $2\times2$ 实块系统（见 §20.9 与 §20.12）。把复数问题整体交给后端复数类型是另一条路线，不属于语言规范本身（见 §20.24 的 a-φ 示例）。
+
+## 20.2 静电势方程
+
+静电场（electrostatic field）满足
+
+$$
+\nabla\times\boldsymbol E=\boldsymbol 0.
+$$ {#eq-20-2}
+
+在单连通区域中，可以引入电势$\phi$：
+
+$$
+\boldsymbol E=-\nabla\phi.
+$$ {#eq-20-3}
+
+Gauss定律为
+
+$$
+\nabla\cdot\boldsymbol D=\rho_f,
+\qquad
+\boldsymbol D=\boldsymbol\varepsilon\boldsymbol E.
+$$ {#eq-20-4}
+
+代入电势得到
+
+$$
+-\nabla\cdot
+\left(
+\boldsymbol\varepsilon\nabla\phi
+\right)
+=
+\rho_f.
+$$ {#eq-20-5}
+
+这与@sec-ch17各向异性标量椭圆方程具有相同结构。
+
+静电弱形式为
+
+$$
+\int_\Omega
+\nabla v\cdot
+\boldsymbol\varepsilon\nabla\phi\,d\Omega
+=
+\int_\Omega
+\rho_fv\,d\Omega
++\int_{\Gamma_q}
+\bar D_nv\,d\Gamma.
+$$ {#eq-20-6}
+
+电势Dirichlet条件进入试验空间，法向电位移条件进入自然边界积分。在NML里，静电势是一个实值计算场；材料介电参数用 `material(...)` 给出，张量索引一律用方括号：
+
+```nml
+model electrostatic_field
+  coor = xyz
+  elem = c8
+  quad = g2
+
+  field
+    #phi ell
+      electrostatic
+    end
+  end
+end
+
+formula electrostatic : domain
+  coor(x, y, z)
+  unknown(phi)
+  material(eps = 8.854e-12)
+  parameter(rho_f = 0.0)
+
+  vol = vol.xyz()
+  stif = eps * vol * ([phi/x; phi/x] + [phi/y; phi/y] + [phi/z; phi/z])
+  load = vol * [rho_f]
+end
+```
+
+## 20.3 Maxwell方程
+
+时域Maxwell方程（Maxwell's equations）为
+
+$$
+\nabla\times\boldsymbol E
+=
+-\frac{\partial\boldsymbol B}{\partial t},
+$$ {#eq-20-7}
+
+$$
+\nabla\times\boldsymbol H
+=
+\boldsymbol J
++\frac{\partial\boldsymbol D}{\partial t},
+$$ {#eq-20-8}
+
+$$
+\nabla\cdot\boldsymbol D=\rho_f,
+\qquad
+\nabla\cdot\boldsymbol B=0.
+$$ {#eq-20-9}
+
+线性介质关系为
+
+$$
+\boldsymbol D
+=
+\boldsymbol\varepsilon\boldsymbol E,
+\qquad
+\boldsymbol B
+=
+\boldsymbol\mu\boldsymbol H,
+\qquad
+\boldsymbol J
+=
+\boldsymbol\sigma\boldsymbol E
++\boldsymbol J_s.
+$$ {#eq-20-10}
+
+$\boldsymbol J_s$为给定源电流密度。
+
+## 20.4 相量与时谐约定
+
+采用时谐约定（time-harmonic convention）
+
+$$
+\boldsymbol e(\boldsymbol x,t)
+=
+\Re
+\left\{
+\widehat{\boldsymbol E}(\boldsymbol x)
+e^{+i\omega t}
+\right\}.
+$$ {#eq-20-11}
+
+时间导数映射为
+
+$$
+\frac{\partial}{\partial t}
+\longmapsto
++i\omega.
+$$ {#eq-20-12}
+
+采用$e^{-i\omega t}$时，@eq-20-12中的符号相反。模型、材料和边界公式应共享同一个时谐约定。
+
+复相量（complex phasor）可以写为
+
+$$
+\widehat q
+=
+q_r+iq_i
+=
+|\widehat q|e^{i\varphi}.
+$$ {#eq-20-13}
+
+幅值和相位为
+
+$$
+|\widehat q|
+=
+\sqrt{q_r^2+q_i^2},
+\qquad
+\varphi
+=
+\operatorname{atan2}(q_i,q_r).
+$$ {#eq-20-14}
+
+## 20.5 复数扩散模型
+
+标量时谐扩散（scalar time-harmonic diffusion）可以写为
+
+$$
+-\nabla\cdot(k\nabla A)
++i\alpha A
+=
+s
+\quad\text{in }\Omega.
+$$ {#eq-20-15}
+
+$A$为复数场，$k>0$，$\alpha\ge0$。该模型可以表示导体中的简化磁扩散、含反应项的谐振扩散或复Helmholtz型问题的入门形式。
+
+在导体磁扩散尺度下，
+
+$$
+\alpha
+\propto
+\omega\mu\sigma.
+$$ {#eq-20-16}
+
+趋肤深度（skin depth）为
+
+$$
+\delta_{\mathrm{skin}}
+=
+\sqrt{
+\frac{2}{\omega\mu\sigma}
+}.
+$$ {#eq-20-17}
+
+频率、电导率或磁导率增加时，场在导体中的典型衰减尺度减小。
+
+## 20.6 复数函数空间
+
+复数Sobolev空间写为
+
+$$
+H^1(\Omega;\mathbb C)
+=
+\{
+v=v_r+iv_i:
+v_r,v_i\in H^1(\Omega)
+\}.
+$$ {#eq-20-18}
+
+复内积采用共轭：
+
+$$
+(u,v)_{L^2}
+=
+\int_\Omega
+\overline u\,v\,d\Omega.
+$$ {#eq-20-19}
+
+它满足
+
+$$
+(u,v)
+=
+\overline{(v,u)}.
+$$ {#eq-20-20}
+
+第一个变量共轭线性，第二个变量线性。数值库也可能采用相反约定，项目需要明确选择。
+
+## 20.7 复数弱形式
+
+令$V_g\subset H^1(\Omega;\mathbb C)$满足本质边界条件，$V_0$为对应齐次空间。复数弱形式（complex-valued weak form）为：求$A\in V_g$，使任意$w\in V_0$满足
+
+$$
+\int_\Omega
+k\nabla\overline w
+\cdot\nabla A\,d\Omega
++i\alpha
+\int_\Omega
+\overline wA\,d\Omega
+=
+\int_\Omega
+\overline ws\,d\Omega
++\text{边界项}.
+$$ {#eq-20-21}
+
+含共轭检验函数的形式称为半双线性形式（sesquilinear form）。离散系统为
+
+$$
+\left(
+\boldsymbol K+i\alpha\boldsymbol M
+\right)\boldsymbol a
+=
+\boldsymbol f.
+$$ {#eq-20-22}
+
+$\boldsymbol K$和$\boldsymbol M$在实系数情形下为实对称矩阵。
+
+## 20.8 耗散与复功率
+
+令
+
+$$
+\boldsymbol A_c
+=
+\boldsymbol K+i\alpha\boldsymbol M.
+$$ {#eq-20-23}
+
+解向量左乘共轭转置得到
+
+$$
+\boldsymbol a^\ast
+\boldsymbol K\boldsymbol a
++i\alpha
+\boldsymbol a^\ast
+\boldsymbol M\boldsymbol a
+=
+\boldsymbol a^\ast\boldsymbol f.
+$$ {#eq-20-24}
+
+虚部对应
+
+$$
+\alpha
+\boldsymbol a^\ast
+\boldsymbol M\boldsymbol a
+=
+\Im
+\left(
+\boldsymbol a^\ast\boldsymbol f
+\right).
+$$ {#eq-20-25}
+
+当$\alpha\ge0$且$\boldsymbol M$半正定时，
+
+$$
+\mathcal D
+=
+\alpha
+\boldsymbol a^\ast
+\boldsymbol M\boldsymbol a
+\ge0.
+$$ {#eq-20-26}
+
+该量可以解释为模型中的耗散尺度。
+
+## 20.9 实部—虚部块系统
+
+设
+
+$$
+\boldsymbol A_c
+=
+\boldsymbol A_r+i\boldsymbol A_i,
+\quad
+\boldsymbol x
+=
+\boldsymbol x_r+i\boldsymbol x_i,
+\quad
+\boldsymbol f
+=
+\boldsymbol f_r+i\boldsymbol f_i.
+$$ {#eq-20-27}
+
+复系统$\boldsymbol A_c\boldsymbol x=\boldsymbol f$等价于
+
+$$
+\boldsymbol A_r\boldsymbol x_r
+-\boldsymbol A_i\boldsymbol x_i
+=
+\boldsymbol f_r,
+$$ {#eq-20-28}
+
+$$
+\boldsymbol A_i\boldsymbol x_r
++\boldsymbol A_r\boldsymbol x_i
+=
+\boldsymbol f_i.
+$$ {#eq-20-29}
+
+块形式为
+
+$$
+\begin{bmatrix}
+\boldsymbol A_r&-\boldsymbol A_i\\
+\boldsymbol A_i&\boldsymbol A_r
+\end{bmatrix}
+\begin{bmatrix}
+\boldsymbol x_r\\
+\boldsymbol x_i
+\end{bmatrix}
+=
+\begin{bmatrix}
+\boldsymbol f_r\\
+\boldsymbol f_i
+\end{bmatrix}.
+$$ {#eq-20-30}
+
+### 定理20.1 复系统与实虚块系统等价
+
+复向量$\boldsymbol x$满足$\boldsymbol A_c\boldsymbol x=\boldsymbol f$的充要条件是其$2n$维实向量满足@eq-20-30。
+
+**证明**
+
+展开
+
+$$
+(\boldsymbol A_r+i\boldsymbol A_i)
+(\boldsymbol x_r+i\boldsymbol x_i)
+$$
+
+并分别比较实部与虚部，得到@eq-20-28和@eq-20-29。将两式堆叠即得@eq-20-30。反向合并两式得到原复系统。证毕。
+
+> **与 v0.5 的对应关系**：@eq-20-30正是语言层"实部/虚部拆分"路线的目标。把复场 $A$ 拆成实未知量 $A_r$、$A_i$ 后，`formula` 的四个贡献槽装配出的就是这一 $2\times2$ 实块矩阵，求解端再用普通实求解器即可，无需在语言层引入复未知量。
+
+## 20.10 复数数据布局
+
+常用布局包括：
+
+| 布局 | 顺序 | 特点 |
+|---|---|---|
+| 块实虚 | 全部实部，随后全部虚部 | 与@eq-20-30直接对应 |
+| 节点交错 | 每个自由度的实部、虚部相邻 | 单个复数值访问集中 |
+| 原生复数 | 目标语言complex数组 | 接口简洁 |
+
+若$\boldsymbol P$把块实虚顺序转换为节点交错顺序，则
+
+$$
+\boldsymbol A_{\mathrm{int}}
+=
+\boldsymbol P
+\boldsymbol A_{\mathrm{block}}
+\boldsymbol P^{\mathsf T}.
+$$ {#eq-20-31}
+
+置换保持线性系统的解和谱结构。
+
+> 在 v0.5 语言层，前两种布局都来自"实部/虚部拆分成两个实未知量"的写法；"原生复数"布局属于后端表示，不在语言规范内。
+
+## 20.11 原生复数与实虚分离
+
+原生复数（native complex）后端使用C的复数类型或Fortran intrinsic complex。实虚分离（real-imaginary split）后端使用实数组和$2\times2$块结构。
+
+| 方面 | 原生复数 | 实虚分离 |
+|---|---|---|
+| 源码表达 | 接近数学形式 | 块结构显式 |
+| 求解器接口 | 需要复数求解器 | 可接实数求解器 |
+| 数据布局 | 由ABI与语言规定 | 后端显式选择 |
+| 调试输出 | 直接打印复数 | 分别观察实部和虚部 |
+| 块预条件 | 复数结构 | 可利用实块结构 |
+
+N-IR保留complex语义。Backend IR选择具体表示。
+
+> v0.5 语言层不规定后端采用上述哪一种；语言只通过 `|re; im|` 字面量与实部/虚部拆分提供复数语义。原生复数后端是把整个复数问题交给后端复数类型的"另一条路线"，不属于语言规范。
+
+## 20.12 标量时谐扩散的NML表达
+
+复数场 $A=A_r+\mathrm i A_i$ 拆成两个实未知量 `ar`、`ai`。复系统 $\boldsymbol K+i\alpha\boldsymbol M$ 按@eq-20-30装配为 $2\times2$ 实块：对角块为实扩散算子 $\boldsymbol K$，非对角块为 $\mp\alpha\boldsymbol M$。源 $s=s_r+\mathrm i s_i$ 的实部、虚部分别进入两个实方程的右端。材料参数用 `material(...)`，源的分量用 `parameter(...)`：
+
+```nml
+formula harmonic_diffusion : domain
+  coor(x, y)
+  unknown(ar, ai)
+  material(k = 1.0, alpha = 0.0)
+  parameter(sr = 0.0, si = 0.0)
+
+  vol = vol.xy()
+
+  // 复系统 (K + i·alpha·M) 的实块：对角 K，非对角 ∓alpha·M
+  stif = (
+      k * vol * ([ar/x; ar/x] + [ai/x; ai/x])
+    - alpha * vol * [ar; ai]
+    + alpha * vol * [ai; ar]
+  )
+
+  // 源 s = sr + i·si 的实部/虚部分别进入两个实方程右端
+  load = vol * ([ar] * sr + [ai] * si)
+end
+```
+
+这里没有 `complex(...)` 工厂，也没有复未知量：`ar`、`ai` 是两个实未知量，`stif` 的四个配对 `[ar;ar]`、`[ai;ai]`、`[ar;ai]`、`[ai;ar]` 共同拼出@eq-20-30的实块。边界条件（如 Dirichlet）按 §20.15 / 模型输入给出，本质边界不写公式。
+
+> **另一条路线（复数系数）**：也可以保留实未知量而把复数放进系数，如 §20.24 的 a-φ 法用 `|ar;ai|` 这类 `|re;im|` 字面量作复系数，由复数能力后端装配复矩阵。两条路线语义一致，前者完全落在语言层，后者依赖后端复数类型。
+
+## 20.13 频率扫描
+
+频率扫描（frequency sweep）在一组角频率上求解：
+
+$$
+\omega_1<\omega_2<\cdots<\omega_m.
+$$ {#eq-20-32}
+
+相邻频率的解可以作为迭代求解器初值：
+
+$$
+\boldsymbol x^0(\omega_{j+1})
+\leftarrow
+\boldsymbol x^\star(\omega_j).
+$$ {#eq-20-33}
+
+频率点、材料参数、时谐约定、复数布局和求解器容差共同进入运行配置。在NML里，扫描由 `workflow` 组织——外层 `for` 循环逐频率调用 `solve`：
+
+```nml
+workflow frequency_sweep(#a)
+  for j in 1:n_frequency
+    solve(#a, method = harmonic)
+  end
+end
+```
+
+各频率点的角频率由项目输入或运行时量提供；相邻解作初值的重用属于 `algorithm` 与 `workflow` 的迭代层职责。规范上的参数就地覆盖写法（`with omega = ...`）当前解析器尚未落地，本书给出的是可运行骨架，参数覆盖待工具链补齐后补回。
+
+## 20.14 复数误差与结果比较
+
+复数L2误差为
+
+$$
+\|e\|_{L^2(\Omega;\mathbb C)}^2
+=
+\int_\Omega
+\left(
+e_r^2+e_i^2
+\right)d\Omega.
+$$ {#eq-20-34}
+
+复数H1半范误差为
+
+$$
+|e|_{H^1(\Omega;\mathbb C)}^2
+=
+\int_\Omega
+\left(
+|\nabla e_r|^2
++|\nabla e_i|^2
+\right)d\Omega.
+$$ {#eq-20-35}
+
+两种后端结果的相对差为
+
+$$
+\eta_{\mathrm{backend}}
+=
+\frac{
+\|\boldsymbol x_{\mathrm{native}}
+-\boldsymbol x_{\mathrm{split}}\|_2
+}{
+\max(
+\|\boldsymbol x_{\mathrm{native}}\|_2,
+\varepsilon
+)
+}.
+$$ {#eq-20-36}
+
+幅值较小时，相位会对微小数值扰动敏感。结果报告可以同时给出实部、虚部、幅值和相位，并为相位设置幅值筛选阈值。
+
+## 20.15 低频与高频尺度
+
+对于@eq-20-15，当$\alpha\to0$时，
+
+$$
+A_\alpha\longrightarrow A_0,
+$$ {#eq-20-37}
+
+问题趋近实值扩散方程。随着$\alpha$增加，反应项增强，幅值和相位发生变化。
+
+趋肤问题中的mesh尺度可以参考
+
+$$
+h
+\le
+\frac{\delta_{\mathrm{skin}}}{N_\delta},
+$$ {#eq-20-38}
+
+其中$N_\delta$为每个趋肤深度希望配置的单元数。局部加密可以集中在导体表面附近。
+
+## 20.16 三维时谐Maxwell电场方程
+
+继续采用$e^{+i\omega t}$约定。由Faraday定律得到
+
+$$
+\nabla\times\widehat{\boldsymbol E}
+=
+-i\omega
+\boldsymbol\mu
+\widehat{\boldsymbol H}.
+$$ {#eq-20-39}
+
+Ampère定律为
+
+$$
+\nabla\times\widehat{\boldsymbol H}
+=
+\widehat{\boldsymbol J}_s
++\boldsymbol\sigma
+\widehat{\boldsymbol E}
++i\omega
+\boldsymbol\varepsilon
+\widehat{\boldsymbol E}.
+$$ {#eq-20-40}
+
+消去$\widehat{\boldsymbol H}$，得到电场二阶方程
+
+$$
+\nabla\times
+\left(
+\boldsymbol\mu^{-1}
+\nabla\times\widehat{\boldsymbol E}
+\right)
+-\omega^2
+\boldsymbol\varepsilon_c
+\widehat{\boldsymbol E}
+=
+-i\omega
+\widehat{\boldsymbol J}_s,
+$$ {#eq-20-41}
+
+其中复介电参数（complex permittivity）为
+
+$$
+\boldsymbol\varepsilon_c
+=
+\boldsymbol\varepsilon
+-\frac{i}{\omega}
+\boldsymbol\sigma.
+$$ {#eq-20-42}
+
+@eq-20-41的符号与时谐约定直接相关。
+
+## 20.17 H(curl)空间
+
+电场自然空间为
+
+$$
+H(\operatorname{curl};\Omega)
+=
+\{
+\boldsymbol v\in[L^2(\Omega)]^3:
+\nabla\times\boldsymbol v
+\in[L^2(\Omega)]^3
+\}.
+$$ {#eq-20-43}
+
+H(curl)空间控制场本身和旋度，并要求内部facet上的切向迹连续：
+
+$$
+\boldsymbol n\times
+\llbracket
+\boldsymbol E
+\rrbracket
+=
+\boldsymbol 0.
+$$ {#eq-20-44}
+
+法向分量可以在材料界面发生变化。Lagrange节点向量单元强调全部分量连续，与Maxwell电场的自然连续性结构存在差异。Nédélec棱单元直接表达切向连续性，其自由度与协变Piola映射由资源注册表按逻辑名提供，建模者只引用，不在公式层声明。
+
+## 20.18 时谐Maxwell弱形式
+
+设
+
+$$
+\boldsymbol V
+\subset
+H(\operatorname{curl};\Omega;\mathbb C).
+$$ {#eq-20-45}
+
+以$\boldsymbol v\in\boldsymbol V_0$为检验函数，Maxwell弱形式为
+
+$$
+\begin{aligned}
+&\int_\Omega
+(\nabla\times\overline{\boldsymbol v})
+\cdot
+\boldsymbol\mu^{-1}
+(\nabla\times\widehat{\boldsymbol E})
+\,d\Omega\\
+&\quad-
+\omega^2
+\int_\Omega
+\overline{\boldsymbol v}
+\cdot
+\boldsymbol\varepsilon_c
+\widehat{\boldsymbol E}
+\,d\Omega\\
+&\quad+
+\mathcal B_\Gamma
+(\widehat{\boldsymbol E},\boldsymbol v)
+=
+-i\omega
+\int_\Omega
+\overline{\boldsymbol v}
+\cdot
+\widehat{\boldsymbol J}_s
+\,d\Omega.
+\end{aligned}
+$$ {#eq-20-46}
+
+$\mathcal B_\Gamma$表示阻抗、端口或吸收边界贡献。
+
+离散系统为
+
+$$
+\left(
+\boldsymbol K_{\mathrm{curl}}
+-\omega^2
+\boldsymbol M_{\varepsilon_c}
++\boldsymbol B_\Gamma
+\right)
+\boldsymbol e
+=
+\boldsymbol f.
+$$ {#eq-20-47}
+
+## 20.19 Nédélec棱单元
+
+最低阶Nédélec棱单元（lowest-order Nédélec edge element）在四面体每条有向边上设置一个自由度。对有向边$e=(i,j)$，自由度为
+
+$$
+d_{ij}(\boldsymbol E)
+=
+\int_{e_{ij}}
+\boldsymbol E\cdot\boldsymbol t_{ij}\,ds.
+$$ {#eq-20-48}
+
+$\boldsymbol t_{ij}$沿顶点$i$指向顶点$j$。设$\lambda_i$为四面体重心坐标，局部基函数为
+
+$$
+\boldsymbol N_{ij}
+=
+\lambda_i\nabla\lambda_j
+-\lambda_j\nabla\lambda_i.
+$$ {#eq-20-49}
+
+其旋度为
+
+$$
+\nabla\times\boldsymbol N_{ij}
+=
+2
+\nabla\lambda_i
+\times
+\nabla\lambda_j.
+$$ {#eq-20-50}
+
+基函数满足边积分插值关系
+
+$$
+\int_{e_{kl}}
+\boldsymbol N_{ij}
+\cdot\boldsymbol t_{kl}\,ds
+=
+\delta_{(ij),(kl)}
+$$ {#eq-20-51}
+
+并根据统一方向约定带符号。
+
+## 20.20 边方向与全局自由度
+
+全局mesh为每条边设置统一方向，例如从较小顶点编号指向较大顶点编号。cell局部方向与全局方向之间定义符号
+
+$$
+s_{e,c}
+=
+\begin{cases}
++1,&
+\text{局部方向与全局方向一致},\\
+-1,&
+\text{局部方向与全局方向相反}.
+\end{cases}
+$$ {#eq-20-52}
+
+局部自由度与全局自由度的关系为
+
+$$
+e^{\mathrm{local}}_{e,c}
+=
+s_{e,c}
+e^{\mathrm{global}}_e.
+$$ {#eq-20-53}
+
+局部矩阵散入时，行列方向符号共同作用：
+
+$$
+K^{\mathrm{global}}_{IJ}
+\mathrel{+}=
+s_{i,c}s_{j,c}
+K^{\mathrm{local}}_{ij}.
+$$ {#eq-20-54}
+
+方向管理保证共享边上的切向自由度使用同一物理含义。
+
+## 20.21 协变Piola映射
+
+设参考cell到物理cell的映射为
+
+$$
+\boldsymbol x
+=
+\boldsymbol F(\widehat{\boldsymbol x}),
+\qquad
+\boldsymbol J
+=
+\frac{\partial\boldsymbol x}
+{\partial\widehat{\boldsymbol x}}.
+$$ {#eq-20-55}
+
+H(curl)场采用协变Piola映射（covariant Piola mapping）：
+
+$$
+\boldsymbol E(\boldsymbol x)
+=
+\boldsymbol J^{-\mathsf T}
+\widehat{\boldsymbol E}
+(\widehat{\boldsymbol x}).
+$$ {#eq-20-56}
+
+旋度变换为
+
+$$
+\nabla_{\boldsymbol x}
+\times\boldsymbol E
+=
+\frac{1}{\det\boldsymbol J}
+\boldsymbol J
+\left(
+\widehat\nabla
+\times
+\widehat{\boldsymbol E}
+\right).
+$$ {#eq-20-57}
+
+该映射保持切向线积分：
+
+$$
+\int_e
+\boldsymbol E\cdot\boldsymbol t\,ds
+=
+\int_{\widehat e}
+\widehat{\boldsymbol E}
+\cdot\widehat{\boldsymbol t}\,d\widehat s.
+$$ {#eq-20-58}
+
+## 20.22 Maxwell单元矩阵
+
+curl-curl单元矩阵为
+
+$$
+\boldsymbol K_e
+=
+\int_{\Omega_e}
+(\nabla\times\boldsymbol N)^\ast
+\boldsymbol\mu^{-1}
+(\nabla\times\boldsymbol N)
+\,d\Omega.
+$$ {#eq-20-59}
+
+复质量矩阵为
+
+$$
+\boldsymbol M_e
+=
+\int_{\Omega_e}
+\boldsymbol N^\ast
+\boldsymbol\varepsilon_c
+\boldsymbol N\,d\Omega.
+$$ {#eq-20-60}
+
+源向量为
+
+$$
+\boldsymbol f_e
+=
+-i\omega
+\int_{\Omega_e}
+\boldsymbol N^\ast
+\widehat{\boldsymbol J}_s\,d\Omega.
+$$ {#eq-20-61}
+
+星号表示复共轭转置。材料张量、几何Jacobian、边方向和积分规则共同进入单元核。
+
+## 20.23 Maxwell边界条件
+
+### 20.23.1 理想电导体边界
+
+理想电导体（perfect electric conductor, PEC）满足
+
+$$
+\boldsymbol n\times
+\widehat{\boldsymbol E}
+=
+\boldsymbol 0.
+$$ {#eq-20-62}
+
+它是H(curl)问题的本质边界条件，并约束边界切向自由度。
+
+### 20.23.2 理想磁导体边界
+
+理想磁导体（perfect magnetic conductor, PMC）的常用形式为
+
+$$
+\boldsymbol n\times
+\widehat{\boldsymbol H}
+=
+\boldsymbol 0.
+$$ {#eq-20-63}
+
+在电场二阶形式中，它对应自然边界条件的一种形式。
+
+### 20.23.3 阻抗边界
+
+一阶阻抗边界（impedance boundary condition）可以写为
+
+$$
+\boldsymbol n\times
+\left(
+\boldsymbol\mu^{-1}
+\nabla\times\widehat{\boldsymbol E}
+\right)
++i\omega Y
+\boldsymbol E_t
+=
+\boldsymbol g_t,
+$$ {#eq-20-64}
+
+其中$\boldsymbol E_t$为切向电场，$Y$为边界导纳。
+
+### 20.23.4 端口边界
+
+端口边界（port boundary）使用截面本征模态激励和吸收传播模态。端口定义包括：
+
+- 截面区域；
+- 模态序号；
+- 传播方向；
+- 模态归一化；
+- 入射幅值和相位；
+- 参考阻抗；
+- 输出S参数。
+
+## 20.24 Maxwell的NML表达（a-φ 法）
+
+三维时谐Maxwell直接以 $\boldsymbol E\in H(\mathrm{curl})$ 与复张量材料表达时，需要棱单元、协变Piola映射和复数矩阵，这些由资源注册表与后端负责。v0.5 **语言层不引入复未知量，也不提供 `complex(...)` 工厂或 `hcurl_vector` 类型**；可运行、可解析的表达是a-φ 势函数法（电位 $u$ 与矢势 $\mathbf a$），其复数全部以 `|re; im|` 字面量进入系数。以下三段逐字取自编程指南@sec-ch13的真实写法。
+
+a-φ 法把问题解耦成两步：先解标量势 $u$，再解矢量势 $\mathbf a$。解耦模型 `afid`：
+
+```nml
+model afid
+  coor = xyz
+  elem = c8
+  quad = g2
+
+  field
+    #a ell
+      afia(#potential = #b)
+    end
+    #b ell
+      afiu
+    end
+    #c str
+      em(#electric = #a, #potential = #b)
+    end
+  end
+
+  workflow
+    imp(#a)
+    imp(#b)
+    str(#c, #a)
+  end
+end
+```
+
+三个计算场：`#a` 矢量势 $\mathbf a$（读 `#b` 的标量势），`#b` 标量势 $u$，`#c` 电场恢复（读 `#a` 与 `#b`）。矢量势 $\mathbf a$ 步 `afia` 的方程（文件头注释给出完整形式）为
+
+```nml
+// a-φ 法第二步(矢量势 a 步):
+//   [(iσ − ωε)·ω·a; ω·a] + [1/(ω·μ)·curl(a); curl(a)] + [pc/(ω·μ)·div(a); div(a)]
+//     = i·(n·h; ω·a) − [i·js; ω·a] − [(iσ − ωε)·grad(u); ω·a]
+formula afia(#potential(u))
+  coor(x, y, z)
+  unknown(ax, ay, az)
+  material(sigma = 1.0, epsilon = 1.0, omega = 5.0e1, fmu = 1.0,
+       fjxr = 0.0, fjxi = 0.0, fjyr = 0.0, fjyi = 0.0,
+       fjzr = 0.0, fjzi = 0.0, pc = 1.0)
+
+  ai = sigma
+  ar = -omega*epsilon
+  cr = 0.0
+  ci = 1.0
+  dxr = cr*fjxr - ci*fjxi
+  dxi = ci*fjxr + cr*fjxi
+  ec = 1.0/omega/fmu
+  om2 = omega*omega
+
+  vol = vol.xyz()
+
+  ux = u/x
+  uy = u/y
+  uz = u/z
+
+  curla = curl.xyz(ax, ay, az)
+  div = div.xyz(ax, ay, az)
+
+  stif = (
+      ([ax;ax] + [ay;ay] + [az;az])*vol*om2*|ar;ai|
+    + [curla;curla]*|ec;0|
+    + [div;div]*|ec*pc;0|
+  )
+
+  load = (
+      [ax]*vol*omega*|dxr;dxi| - [ax]*ux*vol*omega*|ar;ai|
+    + [ay]*vol*omega*|dyr;dyi| - [ay]*uy*vol*omega*|ar;ai|
+    + [az]*vol*omega*|dzr;dzi| - [az]*uz*vol*omega*|ar;ai|
+  )
+end
+```
+
+读法要点：
+
+- `|re; im|` 是复数构造器。`|ar;ai|` 即复数 $a_r+\mathrm i a_i=(i\sigma-\omega\varepsilon)$；整个公式里**没有复数类型声明**，复数以系数形式出现，后端按复代数展开。
+- 库函数 `curl.xyz` 与 `div.xyz` 提供三维旋度与散度；端口变量 `u` 来自 `#potential(u)`，在公式体里是符号场，可以对其求偏导（`ux = u/x`）。
+
+电场恢复 `em` 把矢量势的实部/虚部作为六个独立实分量从端口读入，再算 $\mathbf H=\nabla\times\mathbf a/(\sigma\mu)$ 与 $\mathbf E=\nabla u+\omega\mathbf a$：
+
+```nml
+formula em(#electric(axr, axi, ayr, ayi, azr, azi), #potential(ur, ui))
+  coor(x, y, z)
+  unknown(ex, ey, ez, hx, hy, hz)
+  material(sigma = 1.0, epsilon = 1.0, omega = 5.0e1, fmu = 1.0,
+       fjxr = 0.0, fjxi = 0.0, fjyr = 0.0, fjyi = 0.0,
+       fjzr = 0.0, fjzi = 0.0)
+
+  vol = vol.xyz()
+
+  curlaxr = (azr/y) - (ayr/z)
+  curlayr = (axr/z) - (azr/x)
+  curlazr = (ayr/x) - (axr/y)
+  curlaxi = (azi/y) - (ayi/z)
+  curlayi = (axi/z) - (azi/x)
+  curlazi = (ayi/x) - (axi/y)
+
+  hxr = curlaxr / sigma / fmu
+  hyr = curlayr / sigma / fmu
+  hzr = curlazr / sigma / fmu
+  hxi = curlaxi / sigma / fmu
+  hyi = curlayi / sigma / fmu
+  hzi = curlazi / sigma / fmu
+end
+```
+
+同一个物理问题也可写成耦合格式 `afic`：仅一个求解场，`a` 与 $u$ 同场解出，于是 `#b` 的两个端口都指向 `#a`：
+
+```nml
+model afic
+  coor = xyz
+  elem = c8
+  quad = g2
+
+  field
+    #a ell
+      afi
+    end
+    #b str
+      em(#electric = #a, #potential = #a)
+    end
+  end
+
+  workflow
+    imp(#a)
+    str(#b, #a)
+  end
+end
+```
+
+两种离散策略（解耦 vs 耦合）在NML里是两个 `model`，共用同一批公式资源。
+
+## 20.25 离散de Rham序列
+
+电磁有限元空间适合放入离散de Rham序列（discrete de Rham sequence）：
+
+$$
+H^1
+\xrightarrow{\nabla}
+H(\operatorname{curl})
+\xrightarrow{\nabla\times}
+H(\operatorname{div})
+\xrightarrow{\nabla\cdot}
+L^2.
+$$ {#eq-20-65}
+
+对应离散空间满足
+
+$$
+V_h^0
+\xrightarrow{\nabla}
+V_h^1
+\xrightarrow{\nabla\times}
+V_h^2
+\xrightarrow{\nabla\cdot}
+V_h^3.
+$$ {#eq-20-66}
+
+连续微分恒等式为
+
+$$
+\nabla\times\nabla\phi=\boldsymbol 0,
+\qquad
+\nabla\cdot(\nabla\times\boldsymbol E)=0.
+$$ {#eq-20-67}
+
+相容离散空间保持这些代数结构，并有助于控制非物理模态（spurious mode）。
+
+## 20.26 零空间、规范与特征问题
+
+curl-curl算子对梯度场满足
+
+$$
+\nabla\times\nabla\phi
+=
+\boldsymbol 0.
+$$ {#eq-20-68}
+
+在静态或低频极限中，梯度子空间形成重要零空间。处理方式包括：
+
+- 选择适合的规范（gauge）；
+- 使用混合形式加入散度约束；
+- 投影出梯度零空间；
+- 使用零空间感知预条件器；
+- 保持离散de Rham序列。
+
+无源腔体本征问题为
+
+$$
+\boldsymbol K_{\mathrm{curl}}
+\boldsymbol e
+=
+\omega^2
+\boldsymbol M_\varepsilon
+\boldsymbol e.
+$$ {#eq-20-69}
+
+物理模态需要满足边界条件和相应散度约束。模态结果报告频率、场形状、正交性和散度相关量。
+
+## 20.27 电磁功率与能量
+
+复Poynting向量（complex Poynting vector）为
+
+$$
+\boldsymbol S_c
+=
+\frac12
+\widehat{\boldsymbol E}
+\times
+\overline{\widehat{\boldsymbol H}}.
+$$ {#eq-20-70}
+
+时间平均功率流为
+
+$$
+\langle\boldsymbol S\rangle
+=
+\Re(\boldsymbol S_c).
+$$ {#eq-20-71}
+
+导体中的时间平均Joule损耗密度为
+
+$$
+p_{\mathrm{loss}}
+=
+\frac12
+\widehat{\boldsymbol E}^{\ast}
+\boldsymbol\sigma
+\widehat{\boldsymbol E}.
+$$ {#eq-20-72}
+
+各向同性介质中简化为
+
+$$
+p_{\mathrm{loss}}
+=
+\frac12
+\sigma
+|\widehat{\boldsymbol E}|^2.
+$$ {#eq-20-73}
+
+边界功率与体损耗的平衡可以写为
+
+$$
+-\int_{\partial\Omega}
+\langle\boldsymbol S\rangle
+\cdot\boldsymbol n\,d\Gamma
+=
+\int_\Omega
+p_{\mathrm{loss}}\,d\Omega
++P_{\mathrm{other}}.
+$$ {#eq-20-74}
+
+## 20.28 电磁结果的阅读路径
+
+电磁结果适合按以下顺序阅读：
+
+1. 时谐约定与频率；
+2. 实部、虚部、幅值和相位；
+3. 电场与磁场的空间分布；
+4. 边界条件和端口模式；
+5. 复线性残量；
+6. 功率流与材料损耗；
+7. mesh对趋肤深度或波长的分辨率；
+8. 频率扫描中的共振、截止和衰减；
+9. 原生复数与实虚分离结果差；
+10. 边方向、散度与非物理模态检查。
+
+自由空间波长为
+
+$$
+\lambda_0
+=
+\frac{2\pi c_0}{\omega}.
+$$ {#eq-20-75}
+
+常用mesh尺度参考为
+
+$$
+h
+\le
+\frac{\lambda_{\mathrm{medium}}}{N_\lambda},
+$$ {#eq-20-76}
+
+并同时满足曲面几何与材料界面的分辨要求。
+
+## 20.29 完整Maxwell项目结构
+
+```text
+maxwell_waveguide/
+  model/
+    maxwell.nml
+  mesh/
+    waveguide_tetra.msh
+  data/
+    materials.toml
+    ports.toml
+    boundaries.toml
+  run/
+    single_frequency.toml
+    frequency_sweep.toml
+    backend_compare.toml
+  results/
+    fields/
+    ports/
+    power/
+  metadata/
+    model-summary.json
+    n-ir.json
+    backend-ir.json
+    build-summary.json
+```
+
+项目配置至少说明：
+
+- $e^{+i\omega t}$或$e^{-i\omega t}$；
+- 频率单位；
+- 复介电参数定义；
+- edge orientation规则；
+- PEC、阻抗和端口tag；
+- 复数后端布局；
+- 线性求解器与预条件器；
+- 场、功率和端口输出。
+
+## 20.30 常见现象与排查
+
+### 20.30.1 虚部符号与预期相反
+
+**表现：** 相位、损耗项或场虚部整体翻转。
+
+**处理：** 核对时谐约定、Fourier符号、复介电参数、源项和阻抗边界。
+
+### 20.30.2 实虚块矩阵符号错位
+
+**表现：** 原生复数与实虚分离结果存在明显差异。
+
+**处理：** 对照@eq-20-30，检查右上块负号、布局置换和解向量重建。
+
+### 20.30.3 共享边上的切向场方向错位
+
+**表现：** 相邻四面体沿公共边形成相反自由度含义。
+
+**处理：** 检查全局边方向、局部方向符号、单元矩阵行列符号和边界自由度。
+
+### 20.30.4 PEC边界约束范围异常
+
+**表现：** 导体壁面保留切向电场。
+
+**处理：** 检查边界facet tag、facet所属边集合和H(curl)切向自由度约束。
+
+### 20.30.5 趋肤层分辨较弱
+
+**表现：** 导体表面附近的幅值衰减依赖mesh较强。
+
+**处理：** 计算趋肤深度，增加表面法向mesh分辨率，并比较多级mesh。
+
+### 20.30.6 本征值中出现大量低频非物理模态
+
+**表现：** 模态与梯度场或散度偏差高度相关。
+
+**处理：** 检查Nédélec空间、边方向、离散de Rham序列、规范、散度约束和零空间处理。
+
+## 20.31 练习与综合实践（Exercises and Projects）
+
+### 练习20.1 时谐符号
+
+分别采用$e^{+i\omega t}$和$e^{-i\omega t}$推导时间导数、复介电参数与Maxwell电场方程。
+
+### 练习20.2 复数块系统
+
+由复矩阵乘法推导@eq-20-30，并为两个复自由度写出节点交错置换矩阵。
+
+### 练习20.3 复数误差
+
+证明@eq-20-34等于实部误差和虚部误差L2范数平方之和。
+
+### 练习20.4 Nédélec基函数
+
+在参考四面体上写出六条有向边及其最低阶基函数，并计算旋度。
+
+### 练习20.5 边方向
+
+给定两个共享一条边的四面体，建立局部边编号、全局边编号和方向符号表。
+
+### 练习20.6 Piola映射
+
+推导协变Piola映射对切向线积分的保持关系。
+
+### 练习20.7 Maxwell弱形式
+
+从@eq-20-41推导@eq-20-46，写出边界项，并分别代入PEC、PMC与阻抗边界。
+
+### 综合实践23.A 标量时谐扩散
+
+构造一个复数制造解，在多个mesh上计算复数L2误差、H1半范误差和观测阶。分别使用实部/虚部拆分后端与原生复数后端，比较实部、虚部、幅值、相位和耗散。
+
+### 综合实践23.B 四面体棱单元
+
+建立一个简单三维腔体或波导项目。输出：
+
+- 全局边数量和自由度数量；
+- edge orientation摘要；
+- 前若干场分布或单频场；
+- 复线性残量；
+- 功率流与体损耗；
+- 多级mesh上的关键频率或场量变化。
+
+## 20.32 本章学习检查表（Learning Checklist）
+
+- [ ] 我能建立静电势方程及其弱形式；
+- [ ] 我能说明相量和时谐约定；
+- [ ] 我能推导复数扩散弱形式；
+- [ ] 我能把复系统转换为实虚块系统；
+- [ ] 我能比较原生复数与实虚分离后端；
+- [ ] 我能解释幅值、相位、耗散和趋肤深度；
+- [ ] 我能写出时谐Maxwell电场方程；
+- [ ] 我能说明H(curl)空间与切向连续性；
+- [ ] 我能构造最低阶Nédélec边自由度和基函数；
+- [ ] 我能处理全局边方向和局部符号；
+- [ ] 我能写出协变Piola映射与curl变换；
+- [ ] 我能区分PEC、PMC、阻抗和端口边界；
+- [ ] 我能用NML以实部/虚部拆分表达时谐问题，并用a-φ法表达时谐Maxwell。
+
+## 20.33 本章小结（Chapter Summary）
+
+静电势方程把电磁问题连接到标量椭圆方程。时谐约定把时间导数转换为复数系数，并决定复介电参数、源项和边界项的符号。
+
+复数弱形式使用共轭检验函数。v0.5 语言层没有 `complex(...)` 工厂，也不引入复未知量；复系统通过把复场拆成实部/虚部两个实未知量（§20.12）装配成 $2\times2$ 实块系统（式20-30），或者把复数放进 `|re; im|` 系数由复数能力后端装配（§20.24 的 a-φ 法）。原生复数与实虚分离是后端的两种表示，不属于语言规范。
+
+幅值、相位、耗散、低频极限和趋肤深度构成复数结果的学习路径。
+
+三维Maxwell电场属于H(curl)空间。Nédélec棱单元通过有向边自由度表达切向连续性，协变Piola映射保持切向线积分，离散de Rham序列连接梯度、旋度和散度结构。可运行的NML表达采用a-φ势函数法，复数以 `|re; im|` 字面量进入系数，矢量势与标量势分场或同场求解。

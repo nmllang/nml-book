@@ -1,0 +1,126 @@
+name: book
+
+on:
+  pull_request:
+  push:
+    branches:
+      - main
+    tags:
+      - "book-v*"
+  workflow_dispatch:
+
+# Least privilege: 校验/渲染只需读权限；Pages 与 Release 权限分别授予对应作业。
+# 评审期不做在线预览：Pages 相关步骤与 deploy 作业由仓库变量 PAGES_ENABLED 门控，
+# 未设为 true 时只跑静态验收与 HTML 渲染，不部署。
+permissions:
+  contents: read
+
+concurrency:
+  group: book
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout nml-book
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Set up Quarto
+        uses: quarto-dev/quarto-actions/setup@v2
+
+      - name: Install TinyTeX
+        run: quarto install tinytex --update-path
+
+      - name: Install CJK fonts
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y fonts-noto-cjk fonts-noto-cjk-extra
+
+      - name: Static QA
+        run: python scripts/qa_math.py source
+
+      - name: Quarto check
+        run: quarto check
+
+      - name: Render HTML
+        run: quarto render --to html
+
+      - name: Render PDF (book-v* tags only; keep-tex yields LaTeX source)
+        if: startsWith(github.ref, 'refs/tags/book-v')
+        run: quarto render --to pdf
+
+      - name: Upload HTML artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: book-html
+          path: _book
+          retention-days: 30
+
+      - name: Upload print artifact
+        if: startsWith(github.ref, 'refs/tags/book-v')
+        uses: actions/upload-artifact@v4
+        with:
+          name: book-print
+          path: |
+            _book/*.pdf
+            _book/*.tex
+          retention-days: 90
+          if-no-files-found: error
+
+  deploy:
+    needs: build
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main' && vars.PAGES_ENABLED == 'true'
+    runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: Download HTML artifact
+        uses: actions/download-artifact@v4
+        with:
+          name: book-html
+          path: _book
+
+      - name: Configure Pages
+        uses: actions/configure-pages@v5
+
+      - name: Upload Pages artifact
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: _book
+
+      - name: Deploy to GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@v4
+
+  release:
+    needs: build
+    if: startsWith(github.ref, 'refs/tags/book-v')
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - name: Download print artifact
+        uses: actions/download-artifact@v4
+        with:
+          name: book-print
+          path: print-artifact
+
+      - name: Publish GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          files: |
+            print-artifact/*.pdf
+            print-artifact/*.tex
+          fail_on_unmatched_files: true

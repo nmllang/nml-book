@@ -1,0 +1,832 @@
+# 第十四章 弱形式展开（Weak-Form Expansion）与单元核生成（Element-Kernel Generation） {#sec-ch14}
+
+## 本章学习目标（Learning Objectives）
+
+完成本章后，读者能够：
+
+1. 说明单元核在有限元求解器中的输入、输出与执行范围；
+2. 把 NML 弱形式贡献展开为试验索引和检验索引；
+3. 从有限元基函数推导局部矩阵与局部向量；
+4. 组织参考形函数、几何变换和积分点循环；
+5. 区分四类贡献槽位（mass / damp / stif / load）的局部代数产物；
+6. 推导向量场、混合场问题的局部数组；
+7. 说明非线性问题如何通过 `sample` 表达，以及残量、雅可比在后端数学中的角色；
+8. 生成域核、边界核、界面核和材料核；
+9. 根据依赖关系安排缓存与循环顺序。
+
+## 14.1 单元核的任务
+
+单元核（element kernel）在一个积分实体上执行有限元局部计算。域核在胞元上执行，边界核在 facet 上执行，界面核在成对 facet 上执行。
+
+一个域单元核可以抽象为
+
+$$
+\mathcal K_e:
+(X_e,U_e,P_e,S_e^{a};\Theta)
+\longmapsto
+(\mathcal L_e,S_e^{t},\eta_e),
+$$ {#eq-14-1}
+
+其中：
+
+- $X_e$为几何节点坐标；
+- $U_e$为局部场自由度及历史层；
+- $P_e$为参数和输入量；
+- $S_e^{a}$为已接受材料状态（accepted material state）；
+- $S_e^{t}$为试算材料状态（trial material state）；
+- $\Theta$为单元、积分规则和运行参数；
+- $\mathcal L_e$为局部代数产物；
+- $\eta_e$为几何和求值信息。
+
+局部代数产物集合在 v0.5 中只有四个贡献槽位对应的对象：
+
+$$
+\mathcal L_e=
+\{M_e,C_e,K_e,f_e\},
+$$ {#eq-14-2}
+
+依次对应质量（mass）、阻尼（damp）、刚度（stif）和载荷（load）贡献。NML **没有** `residual` 槽，也**没有** `jacobian` 槽；残量与雅可比属于连续/离散数学与后端迭代的层面，不是 `formula` 层的贡献机制（见 §14.8.5 与 §14.12）。
+
+## 14.2 从 NML 公式到局部计算
+
+考虑扩散问题的 NML 公式：
+
+```nml
+formula diffusion(#srcf(f)) : domain
+  coor(x, y)
+  unknown(u)
+  material(k = 1.0)
+
+  vol = vol.xy()
+  stif = k * vol * ([u/x; u/x] + [u/y; u/y])
+  load = f * vol * [u]
+end
+```
+
+这里 `f` 通过端口 `#srcf(f)` 从另一个计算场读入；`k` 是材料性质，用 `material` 声明。积分测度因子 `vol` 由 `vol.xy()` 给出（笛卡儿坐标下恒为 1），并在每个弱形式项显式乘一次；雅可比行列式与求积权重由装配侧另乘，不是 `vol` 的一部分。
+
+它对应局部双线性型和线性泛函
+
+$$
+a_e(u,v)
+=\int_{K_e}k\nabla u\cdot\nabla v\,\mathrm d\Omega,
+$$ {#eq-14-3}
+
+$$
+\ell_e(v)
+=\int_{K_e}fv\,\mathrm d\Omega.
+$$ {#eq-14-4}
+
+单元核生成过程包含四次核心展开：
+
+1. 识别试验角色与检验角色；
+2. 用局部基函数替换符号场；
+3. 用积分规则替换连续积分；
+4. 用有限循环实现局部索引求和。
+
+## 14.3 试验角色与检验角色
+
+NML 弱形式语法使用两类记号：
+
+```text
+[u]
+[a; b]
+```
+
+`[u]` 表示线性检验项（linear test term），按 v0.5 语义**只出现在 `load` 贡献槽**。 `[a;b]` 表示试验—检验配对（trial–test pairing），左为试验（trial）、右为检验（test）。
+
+在局部矩阵中：
+
+- 检验索引（test index）对应矩阵行；
+- 试验索引（trial index）对应矩阵列。
+
+设局部基函数为 $N_1,\ldots,N_{n_e}$，则
+
+$$
+[u]
+\Longrightarrow N_a,
+$$ {#eq-14-5}
+
+$$
+[u;u]
+\Longrightarrow N_bN_a,
+$$ {#eq-14-6}
+
+$$
+[u/x;u/x]
+\Longrightarrow N_{b,x}N_{a,x}.
+$$ {#eq-14-7}
+
+行列顺序对非对称算子、对流项和混合块具有直接意义。
+
+## 14.4 基函数替换
+
+单元上的离散试验函数和检验函数展开为
+
+$$
+u_h|_{K_e}
+=\sum_{b=1}^{n_e}N_bU_{e,b},
+\qquad
+v_h|_{K_e}=N_a.
+$$ {#eq-14-8}
+
+场值与梯度为
+
+$$
+u_q=\sum_{b=1}^{n_e}N_b(\boldsymbol x_q)U_{e,b},
+$$ {#eq-14-9}
+
+$$
+\nabla u_q
+=\sum_{b=1}^{n_e}
+\nabla N_b(\boldsymbol x_q)U_{e,b}.
+$$ {#eq-14-10}
+
+试验—检验替换规则可写为
+
+$$
+u_{\mathrm{trial}}\mapsto N_b,
+\qquad
+\nabla u_{\mathrm{trial}}\mapsto\nabla N_b,
+$$ {#eq-14-11}
+
+$$
+v_{\mathrm{test}}\mapsto N_a,
+\qquad
+\nabla v_{\mathrm{test}}\mapsto\nabla N_a.
+$$ {#eq-14-12}
+
+扩散局部矩阵和载荷向量由此得到
+
+$$
+K_{e,ab}
+=\int_{K_e}
+k\nabla N_b\cdot\nabla N_a
+\,\mathrm d\Omega,
+$$ {#eq-14-13}
+
+$$
+f_{e,a}
+=\int_{K_e}fN_a\,\mathrm d\Omega.
+$$ {#eq-14-14}
+
+## 14.5 表达式规范化
+
+解析后的弱形式表达式先形成表达式树。编译器将其规范化为有向无环图（directed acyclic graph, DAG）。
+
+规范化包含：
+
+- 运算符和操作数类型确定；
+- 标量、向量和张量形状补全；
+- 常量折叠；
+- 公共子表达式识别；
+- 弱形式角色标注；
+- 几何量、场量和材料量的依赖分类。
+
+设表达式节点集合为 $V_E$，公共子表达式消除（common subexpression elimination, CSE）建立等价类
+
+$$
+\operatorname{CSE}:V_E\longrightarrow V_E/{\sim}.
+$$ {#eq-14-15}
+
+两个节点的运算符、类型、形状、操作数和作用属性一致时，可以共享计算结果。外部调用和材料历史更新具有明确执行作用，需要保留其调用次序。
+
+## 14.6 局部索引
+
+### 14.6.1 标量场
+
+标量 Lagrange 单元具有 $n_e$ 个局部自由度：
+
+$$
+a,b=1,\ldots,n_e.
+$$ {#eq-14-16}
+
+局部矩阵形状为 $[n_e,n_e]$，局部向量形状为 $[n_e]$。
+
+### 14.6.2 向量场
+
+设计算场具有 $n_c$ 个分量。节点优先局部索引为
+
+$$
+i(a,c)=n_c(a-1)+c.
+$$ {#eq-14-17}
+
+局部矩阵形状为
+
+$$
+[n_en_c,n_en_c].
+$$ {#eq-14-18}
+
+### 14.6.3 混合计算场
+
+多计算场局部索引写为
+
+$$
+i=i(f,a,c),
+$$ {#eq-14-19}
+
+其中，$f$ 表示计算场，$a$ 表示实体或节点自由度，$c$ 表示分量。计算场顺序决定块矩阵排列。
+
+| 局部量 | 标量场形状 | 向量场形状 |
+|---|---|---|
+| 形函数值 | $[n_e]$ | 可共享标量基 |
+| 物理梯度 | $[d,n_e]$ | $[d,n_e,n_c]$ 或展开布局 |
+| 局部自由度 | $[n_e]$ | $[n_en_c]$ |
+| 局部矩阵 | $[n_e,n_e]$ | $[n_en_c,n_en_c]$ |
+| 局部向量 | $[n_e]$ | $[n_en_c]$ |
+
+## 14.7 积分点循环
+
+@eq-14-13使用@sec-ch13的数值积分后得到
+
+$$
+K_{e,ab}
+\approx
+\sum_{q=1}^{n_q}
+k_q
+(\nabla N_b)_q\cdot(\nabla N_a)_q
+\,w_q|\det J_{e,q}|.
+$$ {#eq-14-20}
+
+载荷向量为
+
+$$
+f_{e,a}
+\approx
+\sum_{q=1}^{n_q}
+f_qN_a(\boldsymbol x_q)
+w_q|\det J_{e,q}|.
+$$ {#eq-14-21}
+
+其中 $w_q|\det J_{e,q}|$ 由装配侧提供，与 `vol` 的乘积共同构成完整几何权重。
+
+单个积分点的执行顺序为：
+
+```text
+reference point and weight
+  -> reference basis and derivatives
+  -> geometry map and Jacobian
+  -> physical basis gradients and measure
+  -> field values and input values
+  -> material response and trial state
+  -> local contribution accumulation
+```
+
+### 14.7.1 典型循环巢
+
+域核的概念循环为：
+
+```text
+initialize local arrays
+for each quadrature point q
+  compute geometry(q)
+  evaluate basis(q)
+  evaluate fields(q)
+  evaluate materials(q)
+  for each local test index a
+    accumulate local vectors
+    for each local trial index b
+      accumulate local matrices
+    end
+  end
+end
+```
+
+循环调度可以改变实现顺序，数学索引域与求和关系保持不变。积分点枚举顺序在数值上可观测，后端不得重排。
+
+## 14.8 四类贡献槽位
+
+v0.5 的 `formula` 只有四个贡献槽：`mass` / `damp` / `stif` / `load`。**没有** `residual` 槽，也**没有** `jacobian` 槽。
+
+### 14.8.1 质量贡献
+
+质量矩阵（mass matrix）典型形式为
+
+$$
+M_{e,ab}
+=\int_{K_e}\rho N_bN_a\,\mathrm d\Omega.
+$$ {#eq-14-22}
+
+```nml
+formula mass_term : domain
+  coor(x, y)
+  unknown(u)
+  material(rho = 1.0)
+
+  vol = vol.xy()
+  mass = rho * vol * [u; u]
+end
+```
+
+它用于时间导数配对、惯性项和容量项。
+
+### 14.8.2 阻尼贡献
+
+阻尼矩阵（damping matrix）可以表示物理阻尼或一阶时间项：
+
+$$
+C_{e,ab}
+=\int_{K_e}cN_bN_a\,\mathrm d\Omega.
+$$ {#eq-14-23}
+
+```nml
+formula damp_term : domain
+  coor(x, y)
+  unknown(u)
+  material(c = 1.0)
+
+  vol = vol.xy()
+  damp = c * vol * [u; u]
+end
+```
+
+### 14.8.3 刚度贡献
+
+扩散刚度矩阵为
+
+$$
+K_{e,ab}
+=\int_{K_e}k\nabla N_b\cdot\nabla N_a
+\,\mathrm d\Omega.
+$$ {#eq-14-24}
+
+```nml
+formula stif_term : domain
+  coor(x, y)
+  unknown(u)
+  material(ek = 1.0)
+
+  vol = vol.xy()
+  stif = ek * vol * ([u/x; u/x] + [u/y; u/y])
+end
+```
+
+### 14.8.4 载荷贡献
+
+载荷向量（load vector）为
+
+$$
+f_{e,a}=\int_{K_e}fN_a\,\mathrm d\Omega.
+$$ {#eq-14-25}
+
+```nml
+formula load_term(#srcf(f)) : domain
+  coor(x, y)
+  unknown(u)
+
+  vol = vol.xy()
+  load = f * vol * [u]
+end
+```
+
+载荷是四个槽位中唯一允许出现线性项 `[u]` 的位置。
+
+### 14.8.5 残量与雅可比：数学角色，而非 NML 槽位
+
+残量向量与雅可比矩阵是有限元非线性求解的数学对象：
+
+$$
+R_{e,a}(U_e)
+=\int_{K_e}\mathcal R_a(U_e)\,\mathrm d\Omega.
+$$ {#eq-14-26}
+
+$$
+J_{e,ab}(U_e)
+=\frac{\partial R_{e,a}}
+{\partial U_{e,b}}.
+$$ {#eq-14-27}
+
+它们**不是** `formula` 层的贡献槽。NML 不在公式里写残量或显式雅可比；非线性问题通过 `sample` 让系数依赖上一次迭代的场值，由 `algorithm` 的迭代循环驱动收敛（见 §14.12）。残量与雅可比的具体装配由后端专用规范规定，本章不臆造其内部结构或诊断码。
+
+## 14.9 一致质量与集中质量
+
+一致质量矩阵（consistent mass matrix）直接使用@eq-14-22的 Galerkin 积分。集中质量矩阵（lumped mass matrix）形成对角近似。
+
+常见行和集中为
+
+$$
+M_{aa}^{\mathrm{lump}}
+=\sum_{b}M_{ab}^{\mathrm{cons}},
+\qquad
+M_{ab}^{\mathrm{lump}}=0\quad(a\ne b).
+$$ {#eq-14-28}
+
+集中操作改变离散算子。时间格式、稳定条件和能量性质需要与质量离散共同分析。质量矩阵最终是集中还是一致，由 `algorithm`（或 `model`）的 `lumped` 属性决定，与公式里怎么写刚度/质量项无关系。
+
+## 14.10 向量场：二维线弹性
+
+设二维位移为
+
+$$
+\boldsymbol u=(u_x,u_y)^{\mathsf T}.
+$$ {#eq-14-29}
+
+工程应变向量（engineering strain vector）为
+
+$$
+\boldsymbol\varepsilon
+=
+\begin{bmatrix}
+u_{x,x}\\
+u_{y,y}\\
+u_{x,y}+u_{y,x}
+\end{bmatrix}.
+$$ {#eq-14-30}
+
+节点 $a$ 的应变—位移矩阵（strain–displacement matrix）为
+
+$$
+B_a=
+\begin{bmatrix}
+N_{a,x}&0\\
+0&N_{a,y}\\
+N_{a,y}&N_{a,x}
+\end{bmatrix}.
+$$ {#eq-14-31}
+
+材料矩阵为 $D$ 时，局部刚度块为
+
+$$
+K_{e,ab}
+=\int_{K_e}B_a^{\mathsf T}DB_b\,\mathrm d\Omega.
+$$ {#eq-14-32}
+
+每对节点产生一个 $2\times2$ 块，最终局部矩阵形状为 $[2n_e,2n_e]$。
+
+NML 把应变—位移关系与材料矩阵的缩并保留为一个有类型的本构操作。单元核先形成 $B_a$ 和 $B_b$，再计算 $B_a^{\mathsf T}DB_b$。这种表示让平面应力（plane stress）、平面应变（plane strain）和三维弹性共享同一局部索引框架。
+
+## 14.11 混合场与块局部矩阵
+
+以速度—压力问题为例，局部未知向量写为
+
+$$
+U_e=
+\begin{bmatrix}
+V_e\\P_e
+\end{bmatrix}.
+$$ {#eq-14-33}
+
+局部矩阵具有块结构
+
+$$
+K_e=
+\begin{bmatrix}
+A_e&B_e^{\mathsf T}\\
+B_e&-C_e
+\end{bmatrix}.
+$$ {#eq-14-34}
+
+其中：
+
+- $A_e$ 来自黏性或动量项；
+- $B_e$ 来自散度约束；
+- $C_e$ 来自稳定化或压力项。
+
+试验场与检验场的身份决定每个贡献进入哪个块。计算场顺序和局部块偏移需要在模型与单元核之间保持一致。
+
+## 14.12 非线性：用 `sample` 而非残量槽
+
+考虑非线性扩散方程
+
+$$
+-\nabla\cdot(k(u)\nabla u)=f.
+$$ {#eq-14-35}
+
+其连续残量形式为
+
+$$
+R_a(U)
+=\int_{K_e}
+k(u_h)\nabla u_h\cdot\nabla N_a
+-fN_a
+\,\mathrm d\Omega.
+$$ {#eq-14-36}
+
+在 NML 里，对应做法是让热导率依赖上一次迭代的场值，而不是写 `residual` 槽：
+
+```nml
+formula nonlinear_diffusion(#srcf(f)) : domain
+  coor(x, y)
+  unknown(u)
+  material(k0 = 1.0, beta = 0.1)
+  sample(un <- u, layer = iterate)
+
+  vol = vol.xy()
+  k = k0 * (1.0 + beta * un * un)
+
+  stif = k * vol * ([u/x; u/x] + [u/y; u/y])
+  load = f * vol * [u]
+end
+```
+
+`sample(un <- u, layer = iterate)` 声明 `un` 取当前迭代层的 `u`。每轮迭代 `un` 更新一次，`k` 随之更新，刚度矩阵重新装配——收敛判据与迭代次数由 `algorithm` 和 `workflow` 决定，公式层不关心。这条路线与"写残量 + 显式雅可比"的区别是：NML 不需要你构造残量向量和它的方向导数，只需要说明系数依赖谁。
+
+## 14.13 雅可比矩阵与方向导数
+
+对@eq-14-36，设增量场为 $\delta u_h$，方向导数为
+
+$$
+DR(u_h)[\delta u_h,v_h]
+=\left.
+\frac{\mathrm d}{\mathrm d\varepsilon}
+R(u_h+\varepsilon\delta u_h;v_h)
+\right|_{\varepsilon=0}.
+$$ {#eq-14-37}
+
+若 $k'(u)=\mathrm dk/\mathrm du$，则
+
+$$
+\begin{aligned}
+DR(u_h)[\delta u_h,v_h]
+=\int_{K_e}
+&k(u_h)\nabla\delta u_h\cdot\nabla v_h\\
+&+k'(u_h)\delta u_h
+\nabla u_h\cdot\nabla v_h
+\,\mathrm d\Omega.
+\end{aligned}
+$$ {#eq-14-38}
+
+令 $\delta u_h=N_b$、$v_h=N_a$，得到
+
+$$
+J_{e,ab}
+=\int_{K_e}
+\left[
+k(u_h)\nabla N_b\cdot\nabla N_a
++k'(u_h)N_b\nabla u_h\cdot\nabla N_a
+\right]\mathrm d\Omega.
+$$ {#eq-14-39}
+
+这些是后端/算法层面的数学描述。NML 公式层只负责把系数写成依赖迭代层场值（§14.12）；雅可比矩阵可以由后端显式构造、符号微分或自动微分生成——具体机制由后端专用规范规定。
+
+### 14.13.1 雅可比矩阵来源
+
+雅可比矩阵可以来自：
+
+| 来源 | English term | 适用特点 |
+|---|---|---|
+| 显式形式 | explicit Jacobian | 数学结构清楚，便于专门优化 |
+| 符号微分 | symbolic differentiation | 直接作用于表达式 DAG |
+| 自动微分 | automatic differentiation, AD | 适合可微算子组合 |
+| 矩阵自由方向导数 | matrix-free directional derivative | 直接计算 $Jv$ |
+
+外部调用、分段关系和材料历史更新需要提供可微接口或显式切线。
+
+### 14.13.2 方向导数检查
+
+可以比较
+
+$$
+R(U+\varepsilon V)-R(U)
+$$ {#eq-14-40}
+
+与
+
+$$
+\varepsilon J(U)V.
+$$ {#eq-14-41}
+
+在合适的 $\varepsilon$ 范围内，两者差值应呈现预期一阶余项：
+
+$$
+\|R(U+\varepsilon V)-R(U)-\varepsilon J(U)V\|
+=O(\varepsilon^2).
+$$ {#eq-14-42}
+
+## 14.14 边界核
+
+边界核（boundary kernel）使用 facet 形函数、迹、边界法向和边界测度。Robin 边界局部贡献为
+
+$$
+K_{F,ab}
+=\int_FhN_bN_a\,\mathrm ds,
+$$ {#eq-14-43}
+
+$$
+f_{F,a}
+=\int_FhT_\infty N_a\,\mathrm ds.
+$$ {#eq-14-44}
+
+```nml
+formula convection(#ambient(t_inf)) : boundary
+  coor(x)
+  unknown(t)
+  material(h = 10.0)
+
+  vol = vol.x()
+  stif = h * vol * [t; t]
+  load = h * t_inf * vol * [t]
+end
+```
+
+注意边界公式的 `coor(x)` 只有一维——二维问题的边界是一维的；`vol = vol.x()` 给出边界积分测度因子。边界核将装配侧提供的 $w_{F,q}J_{s,q}$ 与 `vol` 的乘积作为完整表面权重。自然边界条件由此进入局部矩阵或局部向量。
+
+## 14.15 界面核
+
+界面核（interface kernel）同时读取正侧和负侧数据。它需要：
+
+- 两侧局部自由度；
+- 两侧迹与梯度；
+- 两侧法向；
+- facet 置换；
+- 跳跃与平均算子；
+- 成对局部装配目标。
+
+对无源内部界面，守恒型局部贡献满足
+
+$$
+r_F^+(U^+,U^-)
++r_F^-(U^-,U^+)=0.
+$$ {#eq-14-45}
+
+界面核可以生成四个块：
+
+$$
+K_F=
+\begin{bmatrix}
+K^{++}&K^{+-}\\
+K^{-+}&K^{--}
+\end{bmatrix}.
+$$ {#eq-14-46}
+
+每个块的行列分别对应两侧检验和试验自由度。本书只给出其离散数学框架。
+
+## 14.16 材料核与状态
+
+材料核（material kernel）在积分点计算本构响应：
+
+$$
+(\boldsymbol\sigma_q^{t},S_q^{t},C_q)
+=\mathcal M(
+\boldsymbol\varepsilon_q,
+S_q^{a},
+P_q
+).
+$$ {#eq-14-47}
+
+其中，$C_q$ 为材料切线（material tangent）。
+
+材料核的调用顺序为：
+
+1. 从已接受状态建立当前试算状态；
+2. 根据场值和参数计算本构响应；
+3. 把应力、通量或源项送入弱形式贡献；
+4. 把试算状态保存在当前材料点；
+5. 由算法层决定本次状态的接受或恢复。
+
+路径相关材料需要在**每个积分点**保存历史量，在 NML 中用 `mhs` 通道表达：普通 `array` 声明工作向量，配合 `read(mhs, ...)` / `write(mhs, ...)` 读写积分点槽位（见@sec-ch7 §7.16）。材料函数可以用 NML 函数资源表达，也可以通过外部适配函数连接原生材料库。
+
+## 14.17 局部贡献的累加
+
+同一槽位可以由多个公式、多个材料区域和多个边界实体贡献。局部数组采用加法累积：
+
+$$
+K_e=\sum_{r=1}^{n_r}K_e^{(r)},
+\qquad
+f_e=\sum_{r=1}^{n_r}f_e^{(r)}.
+$$ {#eq-14-48}
+
+域贡献、边界贡献和源贡献可以共同进入同一计算场的局部代数对象。贡献来源在单元核中间表示中保留独立节点，便于定位数学项和选择优化策略。
+
+## 14.18 缓存与计算依赖
+
+量的依赖集合决定缓存范围。设 $D(z)$ 为量 $z$ 的依赖：
+
+| 量 | 主要依赖 | 可用缓存范围 |
+|---|---|---|
+| 参考积分点与权重 | 积分规则 | 整次运行 |
+| 参考形函数与导数 | 单元、积分规则 | 整次运行 |
+| Jacobian | 几何、积分点 | 仿射单元内或逐点 |
+| 物理梯度 | Jacobian、参考导数 | 当前单元/积分点 |
+| 常数材料矩阵 | 材料参数 | 材料区域或运行阶段 |
+| 场值与残量 | 当前自由度 | 当前单元/迭代 |
+| 试算材料状态 | 当前材料点与迭代 | 当前求解尝试 |
+
+若
+
+$$
+D(z)\cap\{X_e,U_e,P_e,S_e\}=\varnothing,
+$$ {#eq-14-49}
+
+则 $z$ 可以跨胞元共享。缓存策略应保持浮点精度、求值顺序和状态作用一致。
+
+## 14.19 单元核中间表示
+
+弱形式展开后形成单元核中间表示（element-kernel IR）。这是**规范层描述弱形式 → 后端把它展开成单元子程序**的边界。主要语义对象包括：有限元资源（决定形函数与自由度布局）、积分规则资源、几何与导数变换、场值与梯度求值、材料函数与状态、弱形式贡献图、局部张量与局部索引/积分点循环计划。
+
+有限元资源决定形函数与自由度布局；积分点枚举顺序数值可观测，不得重排。具体内部结构与诊断码由后端专用规范规定，本章不臆造。`runtime(...)` 在公式内只读，运行量由求解器提供。
+
+## 14.20 局部等价性
+
+### 定理14-1（单元核离散等价性）
+
+设基函数替换、几何变换、积分规则和局部索引均与离散定义一致，则生成单元核得到的局部矩阵与局部向量等于同一积分规则下弱形式的离散局部数组。
+
+**证明。** @eq-14-8—（14-14）把试验函数与检验函数替换为局部有限元基。@sec-ch13的几何变换把参考导数转换为物理导数。数值积分把物理积分转换为指定积分规则下的有限求和。单元核循环遍历相同的积分点、检验索引和试验索引，因此计算同一有限求和。$\blacksquare$
+
+这个结论说明编译器可以改变循环实现和数据布局，局部离散数学对象保持一致。
+
+## 14.21 局部计算检查
+
+单元核可以按以下顺序检查：
+
+1. 输入场、参数和状态形状相容；
+2. 局部自由度数量与有限元单元相容；
+3. 积分规则与参考单元相容；
+4. Jacobian 在积分点可逆且方向一致；
+5. 局部数组形状与槽位相容；
+6. 每个局部条目为有限数；
+7. 对称问题的局部矩阵满足对称关系；
+8. 非线性迭代中，残量与雅可比（后端数学）满足方向导数关系；
+9. 边界核和界面核使用正确 facet 与法向；
+10. 材料状态只写入当前材料点的试算分片。
+
+## 14.22 常见错误与排查（Common Errors and Troubleshooting）
+
+### 14.22.1 试验与检验索引颠倒
+
+**现象：** 非对称项形成转置矩阵。
+
+**排查：** 固定矩阵行对应检验索引、矩阵列对应试验索引。
+
+### 14.22.2 使用参考梯度直接积分
+
+**现象：** 变形网格上的局部刚度量级或方向异常。
+
+**排查：** 在每个积分点应用 $J^{-\mathsf T}$ 形成物理梯度。
+
+### 14.22.3 重复乘入积分测度
+
+**现象：** 局部条目多出权重或 Jacobian 因子。
+
+**排查：** `vol` 每个弱形式项只显式乘一次；雅可比行列式与求积权重由装配侧另乘。
+
+### 14.22.4 向量分量偏移不一致
+
+**现象：** 弹性局部矩阵块位置错误。
+
+**排查：** 使用同一局部索引函数生成 gather、局部核和 scatter 布局。
+
+### 14.22.5 残量与雅可比状态不一致
+
+**现象：** 后端 Newton 迭代收敛速度明显下降。
+
+**排查：** 在同一场状态、参数状态和材料试算状态上计算残量与雅可比（这是后端迭代层面的要求，不是 `formula` 槽位的职责）。
+
+### 14.22.6 边界核使用域测度
+
+**现象：** 边界载荷随胞元厚度或体积出现错误尺度。
+
+**排查：** 边界公式使用 `vol.x()`（或相应维数的 `vol`）与 facet 积分规则、表面 Jacobian。
+
+### 14.22.7 状态更新进入公共子表达式
+
+**现象：** 材料函数调用次数和状态写入次数发生变化。
+
+**排查：** 把纯表达式与有状态调用分开，只对纯节点执行公共子表达式消除。
+
+### 14.22.8 误用不存在的机制
+
+**现象：** 在 `formula` 中写 `residual` / `jacobian` 槽，或调用 `$automatic_differentiation(...)`。
+
+**排查：** NML 只有四类贡献槽；非线性用 `sample(un <- u, layer = iterate)` 让系数依赖迭代层场值，雅可比由后端专用规范规定，不要臆造 API。
+
+## 14.23 练习与项目（Exercises and Projects）
+
+### 基础练习
+
+1. 把 `[u]`、`[u;u]` 和 `[u/x;u/y]` 分别展开为局部基函数表达式。
+2. 推导 Q4 扩散矩阵的积分点求和式。
+3. 写出一致质量矩阵和行和集中质量矩阵。
+4. 说明试验索引与检验索引在矩阵中的位置。
+
+### 进阶练习
+
+5. 为二维线弹性推导单个 $2\times2$ 节点块 $K_{ab}$。
+6. 为速度—压力混合问题画出四个局部矩阵块。
+7. 推导@eq-14-38和@eq-14-39。
+8. 使用多个 $\varepsilon$ 检查@eq-14-42的二阶余项。
+9. 为 Robin 边界生成局部矩阵与局部向量循环。
+10. 为内部界面列出四个块的试验侧与检验侧。
+
+### 综合项目
+
+11. 编写一个 Poisson 单元核伪代码，覆盖几何、积分、刚度和载荷。
+12. 为温度相关导热系数设计 `sample` 表达方案，并说明后端如何据其装配迭代矩阵。
+13. 为路径相关材料设计积分点状态读写计划（用 `mhs` 通道）和缓存边界。
+
+## 14.24 学习检查表（Learning Checklist）
+
+- [ ] 我能说明单元核的输入、输出和执行实体。
+- [ ] 我能把弱形式配对展开为局部行列索引。
+- [ ] 我能从基函数和积分规则推导局部数组。
+- [ ] 我能区分四类贡献槽位（mass / damp / stif / load）。
+- [ ] 我能组织标量、向量和混合计算场局部布局。
+- [ ] 我能用 `sample` 表达非线性问题，并说明残量/雅可比属于后端数学。
+- [ ] 我能说明域核、边界核、界面核和材料核的差别。
+- [ ] 我能根据依赖范围安排缓存。
+- [ ] 我能说明单元核离散等价性的成立条件。
+
+## 14.25 本章小结（Chapter Summary）
+
+弱形式展开把 NML 贡献转换为有限元局部数组。试验角色产生矩阵列，检验角色产生矩阵行，基函数替换形成局部索引，几何映射与数值积分形成有限点权求和。质量、阻尼、刚度、载荷四类贡献槽位对应明确的局部代数产物；NML 没有 `residual` / `jacobian` 槽，非线性问题通过 `sample` 让系数依赖迭代层场值来表达，残量与雅可比由后端迭代数学负责。向量场和混合场扩展局部布局，域、边界、界面和材料核共享统一求值框架，并根据积分实体和状态作用扩展所需上下文。单元核中间表示为后端把弱形式展开成单元子程序提供结构化输入，其内部结构由后端专用规范规定。`formula` 到局部计算核的下译是规范层与后端实现的边界。

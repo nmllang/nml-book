@@ -1,0 +1,754 @@
+# 第十一章 `function`、标准库（Standard Library）与资源系统（Resource System） {#sec-ch11}
+
+## 本章学习目标（Learning Objectives）
+
+完成本章后，读者能够：
+
+1. 编写类型化函数（typed function）并声明参数类型（形参 `::type`）与返回类型；
+2. 区分函数名字（逻辑名）与文件路径：路径只决定扫描范围，不决定命名空间；
+3. 区分节点坐标下标 `r[i]` 与裸坐标（积分点标量），并使用 `for i in 1:nnode`；
+4. 理解 effect 由函数体内容**推断**，识别八种 effect，并知道含 `read`/`write`/`log` 的函数不能在 `formula` 中调用；
+5. 理解 statement 位置零返回调用的内联前导机制与封闭的前导白名单；
+6. 使用纯函数（pure function）封装数学关系，使用 `$name(...)` 外部调用连接原生库；
+7. 区分 `pdelib` 的 `function` 资源与语言内建的 15 个标准名（后者敏感且必须小写）；
+8. 理解四类领域资源与通用程序单位、资源搜索链、查找键大小写不敏感，以及离散资源 `element`/`quadrature` 由专用规范提供。
+
+> **工具链说明（重要）**：语言规范要求 `function` 形参**必须**写 `::type` 标注，返回类型可显式写在 `)` 之后，并支持默认参数值；规范写法如 `function grad.xy(u ::real) ::ten(1)`。但本书配套的 `nml-cli` 解析器尚未落地这三项（已实测确认）。因此本章用两种写法并列呈现：**规范目标写法**放在 `text` 围栏里（标注当前不可解析），**当前可解析写法**放在 `nml` 围栏里。规范规则仍在本章正文中完整讲授，工具链补齐后两者应当合一。
+
+## 11.1 函数与资源的作用
+
+数值 PDE 模型包含大量可复用关系，例如：
+
+- 材料参数关于温度的函数；
+- 解析源项与边界数据；
+- 张量不变量和本构映射；
+- 误差指标和稳定化参数；
+- 单元形函数与数值积分点；
+- 数据插值和原生库适配。
+
+`function` 把一组输入映射为输出：
+
+$$
+f:X_1\times\cdots\times X_m\longrightarrow Y.
+$$ {#eq-11-1}
+
+标准库提供通用函数与离散资源，资源系统负责资源身份、名称解析、版本选择和依赖连接。三者共同构成 NML 的横向复用层（cross-cutting reuse layer）。在 v0.5 中，`function` 是**通用程序单位**，不是领域资源；四类领域资源是 `model`/`formula`/`algorithm`/`workflow`（见 §11.9）。顶层资源合计五种，但只有前四类承担领域语义。
+
+## 11.2 `function` 声明
+
+函数声明语法为：
+
+```ebnf
+function_decl = "function" qualified_name
+  "(" [ function_param_list ] ")"
+  [ type_annot ]
+  nl { function_item nl } "end" ;
+function_item =
+    coor_decl
+  | decl_stmt
+  | assignment
+  | control_stmt
+  | io_stmt
+  | log_stmt
+  | return_stmt
+  | call_stmt
+  | external_call_stmt ;
+```
+
+规范目标写法（形参 `::type`、返回类型可显式）为：
+
+```text
+function grad.xy(u ::real) ::ten(1)
+  coor(x, y)
+  return ten(u/x, u/y)
+end
+```
+
+以下示例按当前可解析形式书写（形参无类型标注；规范要求的 `::type` 与默认值待工具链落地后补回）：
+
+```nml
+function grad.xy(u)
+  coor(x, y)
+  return ten(u/x, u/y)
+end
+```
+
+几点要点：
+
+- **函数名字是逻辑名**（logical name）。文件路径只决定扫描范围，不决定命名空间——把 `grad.xy` 放进 `pdelib/calculus.xy.nml` 还是 `my/calc.nml`，它的逻辑名都仍是 `grad.xy`。要构造命名空间，必须把前缀写进声明名本身（如 `pde.grad.xy`）。
+- 形参规范上**必须**显式 `::type` 标注（§5.5）；返回类型可显式写在 `)` 之后（`::ten(1)`），也可由 `return expr` 推断。无返回值的函数（如 §11.6 的零返回库函数）不写返回类型，也不写 `return`。
+- 一个文件可放多个 `function`。
+
+### 11.2.1 参数声明
+
+规范上每个函数参数由名称、类型标注和可选默认值组成；规范目标写法：
+
+```text
+function math.gaussian(
+  x ::real,
+  center ::real = 0.0,
+  width ::real = 1.0
+) ::real
+  z = (x - center) / width
+  return exp(-z * z)
+end
+```
+
+当前可解析形式（形参无标注、无默认值）：
+
+```nml
+function math.gaussian(x, center, width)
+  z = (x - center) / width
+  return exp(-z * z)
+end
+```
+
+调用时可以按位置传入实参，也可以使用具名实参（named argument）：
+
+`value_a = math.gaussian(x)`
+`value_b = math.gaussian(x, center = 0.5, width = 0.1)`
+
+默认参数从参数表末端向前省略。具名实参让物理参数的含义保持清楚。
+
+### 11.2.2 返回语句
+
+`return` 返回函数结果：
+
+```nml
+function math.square(x)
+  return x * x
+end
+```
+
+返回表达式的类型必须与函数返回类型一致。函数的每条可到达执行路径都应产生返回值。无返回值的函数（如 §11.6 的零返回库函数）不写返回类型，也不写 `return`。
+
+### 11.2.3 局部名称
+
+函数可以声明局部标量和张量，显式类型适合外部调用结果、复杂分支合流和教学重点变量。规范允许 `::type`，当前可解析的局部声明仍可写类型（局部 `::type` 已被解析器支持）：
+
+```nml
+function materials.young_modulus(temperature, reference_temperature)
+  delta_temperature ::real = temperature - reference_temperature
+  modulus ::real = 210.0e9 * (1.0 - 2.0e-4 * delta_temperature)
+  return modulus
+end
+```
+
+局部名称的作用域（scope）从声明位置延伸到当前函数结束；内层控制块可以读取外层名称。
+
+### 11.2.4 坐标声明、节点坐标下标与裸坐标
+
+`coor(...)` 声明当前函数的符号坐标环境。注意区分三种不同的"坐标量"：
+
+- **裸坐标**（如 `x`、`y`）：积分点标量，只在含积分语义的语境（公式的弱形式、带 `coor` 的纯函数体内作为导数分母）有意义；
+- **节点坐标下标** `r[i]`：方括号索引施于坐标名时，表示**节点坐标数组**的第 `i` 个分量，与裸坐标是两个不同的量；
+- **`nnode`**：当前单元的节点数，是节点循环的上界。
+
+完整的节点循环示例见 §11.6.4 的 `singular.rz()`；轴号按函数自身 `coor(...)` 声明的位置现算，不硬编码：`coor(r)` → 轴 1 是 `r`；`coor(s, o)` → 轴 1 是 `s`。Fortran 后端把 `r[i]` 发射为 `coorr(轴号, i)`。
+
+## 11.3 类型、秩与形状
+
+NML 函数参数和返回值使用以下核心类型：
+
+| NML 类型 | 中文名称 | English term | 示例 |
+|---|---|---|---|
+| `int` | 整数 | integer | `step ::int` |
+| `real` | 实数 | real number | `time ::real` |
+| `bool` | 布尔量 | Boolean value | `active ::bool` |
+| `string` | 字符串 | string | `name ::string` |
+| `cplx` | 复数 | complex number | `z ::cplx` |
+| `ten(r)` | `r` 阶张量 | rank-`r` tensor | `stress ::ten(2)` |
+
+复数只有 `|re; im|` 字面量与 `cplx` 类型，路线是把实部/虚部分拆为实未知量，不写 `complex(...)` 工厂。
+
+### 11.3.1 标量函数
+
+标量输入产生标量输出：
+
+```nml
+function heat.capacity(temperature, c0, slope)
+  return c0 + slope * temperature
+end
+```
+
+类型关系为
+
+$$
+\texttt{real}\times\texttt{real}\times\texttt{real}
+\longrightarrow\texttt{real}.
+$$ {#eq-11-2}
+
+### 11.3.2 向量函数
+
+一阶张量表示向量（vector）：
+
+```nml
+function geometry.radial_direction(x, y)
+  radius = sqrt(x * x + y * y)
+  return ten(x / radius, y / radius)
+end
+```
+
+返回表达式 `ten(x / radius, y / radius)` 的秩为 1，形状为 `[2]`。张量构造器是 `ten(...)` 而非 `tensor(...)`。
+
+### 11.3.3 二阶张量函数
+
+```nml
+function mechanics.symmetric_part(gradient)
+  g11 = gradient[1, 1]
+  g12 = gradient[1, 2]
+  g22 = gradient[2, 2]
+  return ten((g11, g12), (g12, g22))
+end
+```
+
+若 `gradient` 形状为 `[d,d]`，返回值也具有形状 `[d,d]`。`ten((...),(...))` 才是 2 阶构造——必须写出每行的内层括号。
+
+### 11.3.4 形状约束
+
+函数调用的形状推导（shape inference）包含以下规则：
+
+1. 标量与张量相乘保留张量形状；
+2. 张量加减要求两侧形状一致；
+3. 点积（dot product）收缩一个索引；
+4. 外积（outer product）连接两侧索引；
+5. 矩阵乘法要求内部范围一致；
+6. 分量访问返回降低秩后的值。
+
+例如，$A\in\mathbb R^{m\times n}$、$x\in\mathbb R^n$ 时，
+
+$$
+y=Ax\in\mathbb R^m.
+$$ {#eq-11-3}
+
+编译器在函数实例化时检查 $A$ 的第二个范围与 $x$ 的范围是否一致。
+
+## 11.4 数学纯函数
+
+纯函数只由输入决定输出，并且不修改外部状态：
+
+$$
+x_1=x_2\quad\Longrightarrow\quad f(x_1)=f(x_2).
+$$ {#eq-11-4}
+
+纯函数适合表达材料关系、解析解、源项、张量运算和稳定化系数。编译器可以对纯函数执行常量折叠（constant folding）、内联（inlining）和公共子表达式消除（common subexpression elimination）。
+
+### 11.4.1 温度相关材料参数
+
+```nml
+function materials.thermal_conductivity(temperature, k0, alpha, reference_temperature)
+  return k0 * (1.0 + alpha * (temperature - reference_temperature))
+end
+```
+
+在 `formula` 的积分点语义环境中调用它：
+
+```nml
+formula heat : domain
+  coor(x, y)
+  unknown(u)
+  material(k0 = 45.0, alpha = 2.0e-4)
+  parameter(t_ref = 293.15)
+  sample(un <- u, layer = iterate)
+
+  vol = vol.xy()
+  conductivity = k0 * (1.0 + alpha * (un - t_ref))
+  stif = conductivity * vol * ([u/x; u/x] + [u/y; u/y])
+  load = 0.0 * vol * [u]
+end
+```
+
+函数调用位于积分点语义环境中时，`u`/`un` 表示当前积分点的输入场值。
+
+### 11.4.2 制造解源项
+
+设 Poisson 方程的解析解为
+
+$$
+u(x,y)=\sin(\pi x)\sin(\pi y).
+$$ {#eq-11-5}
+
+强形式（strong form）为
+
+$$
+-\Delta u=f,
+\qquad
+f=2\pi^2\sin(\pi x)\sin(\pi y).
+$$ {#eq-11-6}
+
+可以把源项写成函数资源（局部定义 `pi` 以避免依赖字面常量约定）：
+
+```nml
+function sources.poisson_manufactured(x, y)
+  pi = 3.141592653589793
+  return 2.0 * pi * pi * sin(pi * x) * sin(pi * y)
+end
+```
+
+弱形式（weak form）调用该资源：
+
+```nml
+formula poisson_manufactured : domain
+  coor(x, y)
+  unknown(u)
+  material(k = 1.0)
+
+  source_value = sources.poisson_manufactured(x, y)
+  vol = vol.xy()
+  stif = k * vol * ([u/x; u/x] + [u/y; u/y])
+  load = vol * [source_value]
+end
+```
+
+### 11.4.3 张量不变量
+
+```nml
+function mechanics.trace2(A)
+  return A[1, 1] + A[2, 2]
+end
+
+function mechanics.deviator2(A)
+  mean_value = 0.5 * mechanics.trace2(A)
+  identity = ten((1.0, 0.0), (0.0, 1.0))
+  return A - mean_value * identity
+end
+```
+
+函数拆分使本构关系中的数学对象具有明确名称；`deviator2` 通过 `mechanics.trace2` 复用同一资源。
+
+## 11.5 控制流与分段函数
+
+函数可以使用条件和循环表达分段关系与有限求和。
+
+### 11.5.1 分段材料关系
+
+```nml
+function materials.phase_conductivity(phase, k_matrix, k_inclusion)
+  if phase == 1
+    value = k_matrix
+  else
+    value = k_inclusion
+  end
+
+  return value
+end
+```
+
+### 11.5.2 有限级数
+
+```nml
+function math.power_series(x, terms)
+  value = 1.0
+  power = 1.0
+
+  for index in 1:terms
+    power *= x
+    value += power
+  end
+
+  return value
+end
+```
+
+循环边界和局部变量类型在静态语义阶段完成检查。
+
+## 11.6 外部调用、`$name(...)` 与 effect 推断
+
+### 11.6.1 外部过程调用
+
+外部调用使用 `$` 前缀：`$package.resource(arguments)`。它把 NML 函数连接到原生库、数据服务或运行时设施。`$` 的唯一含义是"这不是 NML `function` 注册表中的函数，而是由目标语言/运行时提供的外部符号"。NML 只负责把它原样翻译，不描述、不校验它的任何性质——**不检查参数个数**，错误要到目标语言编译期才暴露。这也意味着含 `$name(...)` 的函数在 effect 推断上仍是 `pure`（见 §11.6.3）。
+
+### 11.6.2 八种 effect 与推断规则
+
+`function` 的 effect 由体内容**推断**，**没有** `effect = ...` 声明语法。推断规则表如下：
+
+| effect | 触发条件 |
+|---|---|
+| `pure` | 只有局部赋值、控制流和 `return` |
+| `reads_io` | 出现 `read(...)` |
+| `writes_io` | 出现 `write(...)` |
+| `logs` | 出现 `log(...)` |
+| `state_read` / `state_write` | 出现 `read/write(unod, ...)` |
+| `mutates_context` | 写入 `coord(...)` 之类上下文变量 |
+| `geometry` | 写入 `r[i]` 形式的节点坐标下标（v0.5 新增） |
+
+effect 推断的**唯一用途**是判断某个 `function` 能否在公式中调用：**出现 `read`/`write`/`log` 的 function 在 `formula` 中不可用**。它是 NML 自己能看见的语句（`read`/`write`/`log` 等逻辑域 I/O）的推论，不涉及外部符号。
+
+### 11.6.3 `$name(...)` 不参与 effect 推断
+
+**`$name(...)` 不参与 effect 推断。** 它是 NML 之外的符号，NML 不知道也不假设它做什么；含 `$name(...)` 的 function 的 effect 只由该 function **其余**语句决定。因此只调用外部过程的 function 仍然是 `pure`，可以在公式的弱形式中调用。
+
+```nml
+function revmatri(m, matr)
+  coor(x, y)
+  $invm(m, matr, det)
+end
+```
+
+`revmatri` 的体是外部过程调用而非数学表达式，但其 effect 仍被推断为 `pure`，因此**只有** `algorithm`/`workflow`/`function` 能调用它，`formula` 不能——这正符合"矩阵求逆会原地修改矩阵、有自身奇异容错策略"的语义，不应伪装成纯函数。
+
+### 11.6.4 statement 位置零返回调用的内联前导
+
+**statement 位置的非 `external` 库调用**（v0.5 新增）：若解析到的函数**无返回值**，则把函数体按源码顺序内联进单元子程序前导（清零之后、`do igaus` 之前）。空体 → 内联零行。函数名上的坐标后缀（`rz`/`xy`/…）只是名字，不参与任何判定；一切零返回的库函数都走同一条通路。
+
+```nml
+function singular.rz()
+  coor(r, z)
+  r0 = 0.0
+  for i in 1:nnode
+    r0 = r0 + r[i]
+  end
+  r0 = r0 * 1.0e-3 / nnode
+  for i in 1:nnode
+    if r[i] < r0
+      r[i] = r0
+    end
+  end
+end
+```
+
+**前导白名单（封闭）**：前导里没有积分点标量，函数体只许引用 `nnode`、坐标下标（经 `r[i]` 翻译）与体内自赋的临时量（`r0`、`i`）。以下全部是硬错误，不许静默成功：
+
+- 裸坐标读（前导里尚未赋值）；
+- 裸坐标写（`vol = r` 这类，读不到下游）；
+- 非坐标量的下标访问；
+- 带实参的 statement 调用；
+- 零返回函数用在值位置（如 `x = singular.rz()`）。
+
+控制流（`if`/`for`/…）**不**产生 effect：它不访问任何资源，只影响求值路径。
+
+## 11.7 NML 标准库
+
+NML 标准库（NML standard library）按领域组织资源。理解标准库的关键是分清两类完全不同的东西：**`pdelib` 的 `function` 资源** 与 **语言的 15 个内建标准名**。
+
+### 11.7.1 内建标准名（语言层，敏感且必须小写）
+
+`sqrt`/`abs` 等多数语言共有的数学函数在语言层直接可调用：**裸写、不带 `$` 前缀、无需函数库**。收录名单（数学核心集，15 个）：
+
+| 形态 | 名单 |
+|---|---|
+| 单参 | `sqrt` `abs` `exp` `log` `sin` `cos` `tan` `asin` `acos` `atan` |
+| 双参 | `atan2` `mod` `sign` |
+| 变参（≥2） | `max` `min` |
+
+这 15 个名字是语言保留名，大小写敏感且**必须小写书写**（如 `SQRT(p)` 走"未解析引用"通路报错）；pdelib 函数库若定义任一内建名即命名空间碰撞，工具链拒绝加载。内建调用发射为目标语言同名内蕴函数，不产生 `external` 声明。
+
+### 11.7.2 `pdelib` 的 `function` 资源（资源层，查找键不敏感）
+
+`pdelib` 提供的 `function`（如 `grad.xy`）是**资源**，不是语言内建。它按坐标后缀组织，且坐标后缀是函数标识的一部分——`grad.xy`/`grad.rz`/`grad.xyz` 是**不同的函数**，不是重载。函数库家族包括 `calculus.x`/`calculus.xy`/`calculus.xyz`/`calculus.r`/`calculus.rz`/… 等。在 `xy` 上下文中调用 `grad(u)`，解析器优先尝试 `grad.xy` 再退到 `grad`。
+
+已迁移的微分算子（真实存在，逐字取自 `pdelib/calculus.xy.nml`）：
+
+| 函数 | 数学 | 返回 |
+|---|---|---|
+| `grad.xy(u)` | $\nabla u$ | 2 分量向量 |
+| `gradv.xy(u, v)` | $\nabla(u,v)$ | 2×2 张量 |
+| `div.xy(u, v)` | $\nabla\cdot(u,v)$ | 标量 |
+| `curl.xy(u, v)` | $\partial v/\partial x-\partial u/\partial y$ | 标量（二维退化） |
+| `vcurl.xy(u)` | $(\partial u/\partial y,-\partial u/\partial x)$ | 2 分量 |
+| `deform.xy(u, v)` | $(\varepsilon_{xx},\varepsilon_{yy},\gamma_{xy})$ | 3 分量（Voigt） |
+| `vol.xy()` | 测度因子 | 标量 |
+| `gmgradv.xy(...)` | 界面广义梯度 | 2×2 张量 |
+
+### 11.7.3 资源签名
+
+标准库中的每个资源具有资源签名（resource signature）：
+
+$$
+\Sigma(r)=(N,K,P,R,C,V),
+$$ {#eq-11-7}
+
+其中 $N$ 为规范名称，$K$ 为资源种类，$P$ 为参数类型与形状，$R$ 为返回类型与形状，$C$ 为适用上下文，$V$ 为资源版本。资源签名使编译器能够在调用位置完成静态检查。
+
+## 11.8 离散资源 `element` / `quadrature`
+
+单元（element）与积分规则（quadrature）是离散资源。普通建模者**只写逻辑名**，由 `model` 选择：
+
+```nml
+model poisson_case
+  coor = xy
+  elem = q4
+  quad = g2
+
+  field
+    #temperature heat
+      nonlinear_conduction
+    end
+  end
+end
+```
+
+`elem` 与 `quad` 必须分开写（`elem = q4g2` 非法）。标准库默认提供 `q4`/`g2` 等逻辑名；资源定义由标准库维护，不在建模者的公式文件中。
+
+其背后的数学仍值得理解。参考三角形的一次形函数满足
+
+$$
+N_1=1-\xi-\eta,\qquad N_2=\xi,\qquad N_3=\eta.
+$$ {#eq-11-8}
+
+积分规则在参考域上给出积分点与权重：
+
+$$
+\int_{\widehat K} g(\xi)\,\mathrm d\xi
+\approx
+\sum_{q=1}^{n_q} w_q g(\xi_q).
+$$ {#eq-11-9}
+
+例如二维二点高斯规则对二次多项式精确，权重之和为参考正方形面积 4（一维二点规则权重之和为 2）。单元与积分规则的维数必须一致（如 `q4` 是 2 维，`g2` 在 2 维展开为 4 点）；积分阶数应覆盖弱形式被积函数的多项式阶数，并为非线性材料和几何映射保留适当精度。
+
+## 11.9 资源身份、名称与查找
+
+v0.5 核心语言的顶层资源共五种：四类**领域资源** `model`/`formula`/`algorithm`/`workflow`，加**通用程序单位** `function`。`element`/`quadrature` 作为离散资源按逻辑名引用。
+
+资源身份（resource identity）由资源种类、规范名称和版本共同确定：
+
+$$
+I(r)=(K,N,V).
+$$ {#eq-11-11}
+
+例如：
+
+```text
+function    nml.math.gaussian           1.2.0
+element     nml.fem.q4                 1.4.0
+quadrature  nml.fem.gauss.g2           1.4.0
+```
+
+### 11.9.1 规范名称
+
+规范名称（canonical name）在资源包之间保持唯一，推荐结构为：
+
+```text
+organization.package.group.resource
+```
+
+例如 `nml.fem.elements.q4`、`acme.materials.steel.conductivity`。
+
+### 11.9.2 局部名称
+
+当前源文件中声明的资源可以使用局部名称：
+
+```nml
+function conductivity(T)
+  return 45.0
+end
+```
+
+局部名称在当前模块作用域中解析；跨资源包引用优先使用限定名称。
+
+### 11.9.3 别名
+
+别名（alias）为较长的资源包名称提供项目内短名：
+
+```text
+nml.fem.elements       -> elements
+nml.fem.quadrature     -> quadrature_rules
+```
+
+调用位置可以写成 `elements.q4`；别名只改变项目内引用方式，资源身份仍由规范名称和版本确定。
+
+### 11.9.4 查找键的大小写不敏感与标识符敏感
+
+**查找键的大小写不敏感**（语言规范 §4.6）：匹配前按 ASCII 小写归一，因此 `Heat` 与 `heat` 是**同一个查找键**——同一优先级下仅大小写不同的两条注册即重复匹配，必须报错。资源名的 canonical 仍是小写，大写写法可解析但非规范。这一条**只覆盖资源查找键**；标识符（未知量、局部量、内建名等）是大小写敏感的，不适用本条。这与 §11.7.1 的"内建名必须小写"是分层的两条规则：内建名属语言层、敏感；pdelib 的 `function` 属资源层、查找键不敏感。
+
+## 11.10 名称解析与搜索链
+
+资源名称解析（resource name resolution）按以下确定性搜索链完成：
+
+1. 当前文件中的声明；
+2. 项目本地资源目录；
+3. 配置路径；
+4. `$NML_HOME` 中的资源目录；
+5. 内置资源。
+
+同一优先级的重复匹配必须报错。项目资源可以覆盖运行时资源，但覆盖必须留痕。
+
+限定名称直接定位到指定名称空间；短名称具有多个候选项时，编译器要求使用限定名称或配置明确别名。两个材料包都提供 `conductivity` 时，可写 `steel.conductivity(T)` 与 `copper.conductivity(T)`。坐标特化是搜索链的一环：在 `xy` 上下文调用 `grad(u)`，解析器优先尝试 `grad.xy` 再退到 `grad`；显式写成 `grad.rz(u)` 若与当前上下文不兼容，应发 `E-FUNCTION-COOR-MISMATCH`，不能静默改成其他坐标版本。
+
+场端口名称 `#temperature` 属于计算场的端口名称空间，函数和离散资源属于资源名称空间，两类名称具有不同词法形式和解析入口。
+
+## 11.11 版本与兼容性
+
+资源版本采用语义化版本（semantic versioning）：
+
+```text
+major.minor.patch
+```
+
+三个分量分别表达：
+
+- `major`：接口或语义发生不兼容变化；
+- `minor`：保持兼容的功能扩展；
+- `patch`：保持接口与语义的修正。
+
+项目可以使用以下版本选择方式：
+
+| 选择方式 | 示例 | 用途 |
+|---|---|---|
+| 精确版本 | `1.4.2` | 固定教学和生产环境 |
+| 兼容小版本 | `1.4` | 接收同一小版本中的修正 |
+| 兼容主版本 | `1` | 接收同一主版本中的扩展 |
+
+资源包升级时，函数签名、形状规则、物理单位和数值语义共同决定兼容性。
+
+## 11.12 项目依赖与资源包组织
+
+项目依赖文件（project dependency file）集中列出语言版本、资源包、别名和资源选择：
+
+```yaml
+language:
+  name: nml
+  version: "0.5"
+
+dependencies:
+  fem:
+    package: "nml.fem"
+    version: "1.4.2"
+  thermal_materials:
+    package: "acme.materials.thermal"
+    version: "2.1.0"
+
+aliases:
+  elements: "nml.fem.elements"
+  quadrature_rules: "nml.fem.quadrature"
+  thermal: "acme.materials.thermal"
+
+resources:
+  element: "elements.q4"
+  quadrature: "quadrature_rules.gauss.g2"
+```
+
+源程序保持数学与计算表达，项目依赖文件集中管理运行环境中的资源选择。一个教学型资源包可以采用以下目录：
+
+```text
+thermal_resources/
+├── package.yaml
+├── functions/
+│   ├── conductivity.nml
+│   ├── heat_capacity.nml
+│   └── source_terms.nml
+├── examples/
+│   └── steady_heat/
+└── tests/
+    └── function_values/
+```
+
+`functions` 保存函数资源；`package.yaml` 声明包名称、版本和依赖。资源包应提供单位约定、坐标约定、张量分量顺序和适用维数。
+
+## 11.13 完整示例
+
+下面建立一个温度相关导热系数资源，并在热传导公式中调用它。
+
+### 11.13.1 函数资源
+
+```nml
+function thermal.conductivity(temperature, k_reference, beta, reference_temperature)
+  delta_temperature = temperature - reference_temperature
+  return k_reference * exp(-beta * delta_temperature)
+end
+```
+
+### 11.13.2 公式定义
+
+```nml
+formula nonlinear_conduction : domain
+  coor(x, y)
+  unknown(u)
+  material(k_reference = 45.0, beta = 1.5e-3)
+  parameter(t_ref = 293.15)
+
+  conductivity = thermal.conductivity(u, k_reference = k_reference, beta = beta, reference_temperature = t_ref)
+  vol = vol.xy()
+  stif = conductivity * vol * ([u/x; u/x] + [u/y; u/y])
+  load = 0.0 * vol * [u]
+end
+```
+
+### 11.13.3 模型挂载
+
+```nml
+model nonlinear_heat
+  coor = xy
+  elem = q4
+  quad = g2
+
+  field
+    #temperature heat
+      nonlinear_conduction
+    end
+  end
+end
+```
+
+这个项目中，`function` 封装材料关系，`formula` 表达弱形式，`model` 连接温度场与离散资源。
+
+## 11.14 从函数与资源到 N-IR
+
+函数经过编译后形成函数中间表示（function IR），主要信息包括：
+
+- 规范名称和资源版本；
+- 参数类型、秩、范围与默认值；
+- 返回类型、秩与范围；
+- 控制流图；
+- 纯函数属性与外部调用边界；
+- 调用图和内联候选信息（含 statement 位置零返回调用的内联前导）；
+- effect 分类（pure / reads_io / … / geometry）。
+
+编译器把这些资源连接到 `formula` 和 `model`，随后生成单元核、装配入口与运行时数据表。
+
+## 11.15 常见错误与排查（Common Errors and Troubleshooting）
+
+| 现象 | 原因 | 调整方法 |
+|---|---|---|
+| 返回类型不一致 | 声明 `real` 实际返回张量 | 检查每条 `return` 的类型、秩和形状 |
+| 张量范围不匹配 | 点积/矩阵乘法形状推导失败 | 写出每个张量的秩与范围，检查收缩与自由索引 |
+| 分段函数存在未赋值路径 | 某分支到达 `return` 时结果未赋值 | 为所有路径建立明确结果或提供初始化值 |
+| 外部接口单位不一致 | 类型形状正确但量级偏离 | 检查输入/返回单位与张量分量顺序 |
+| 短名称对应多个资源 | 名称解析得到多个候选 | 使用限定名称或配置唯一别名 |
+| 在 `formula` 中调用了含 `read/write/log` 的函数 | effect 推断禁止 | 把该函数移到 `algorithm`/`workflow`，或改为纯函数 |
+| 坐标后缀与上下文不兼容 | 显式 `grad.rz` 用在不兼容环境 | 改全名或让解析器按坐标后缀自动选择 |
+| 把 pdelib 函数当内建名大写书写 | 两层规则混淆 | 资源查找键不敏感但内建名必须小写；`SQRT` 报错 |
+| 裸坐标写进前导 | 前导白名单硬错误 | 前导只许 `nnode`、坐标下标、体内临时量 |
+| 单元与积分规则维数不同 | 离散资源无法连接 | 比较单元维数、积分规则维数与网格实体维数 |
+| 积分阶数偏低 | 误差随加密异常变化 | 按形函数阶数、非线性、几何映射选积分阶数 |
+| 依赖版本约束不相容 | 两包需同一依赖不同主版本 | 选共同兼容范围或在边界加适配层 |
+
+## 11.16 练习与项目（Exercises and Projects）
+
+### 基础练习
+
+1. 编写一个带默认参数的高斯函数，并计算三个不同中心位置的函数值。
+2. 编写二维向量的欧几里得范数函数，标出输入和输出形状。
+3. 编写二阶张量的迹函数和对称部分函数。
+4. 说明纯函数适合数值 PDE 建模的三个原因。
+
+### 进阶练习
+
+5. 根据给定解析解推导 Poisson 源项，并写成函数资源。
+6. 编写分段线性热容函数，保证每条执行路径具有返回值。
+7. 为一个零返回库函数说明它在 statement 位置被内联进单元子程序前导的机制，列出前导白名单。
+8. 定义一个四节点双线性四边形单元的节点与形函数（作为概念练习，说明建模者只引用 `elem = q4`）。
+9. 为两个同名材料函数设计规范名称和项目别名。
+
+### 综合练习
+
+10. 建立一个小型热学资源包，包含导热系数、热容、源项函数，并固定所用版本。
+11. 为该资源包编写项目依赖文件。
+12. 画出项目、热学资源包、有限元资源包和标准库之间的依赖图。
+13. 为一个 C 语言材料函数设计 NML 适配函数（外部调用壳），列出类型、形状、单位和状态接口，并说明其 effect 推断结果。
+
+## 11.17 学习检查表（Learning Checklist）
+
+- [ ] 我能声明函数参数（形参 `::type`）、默认值和返回类型。
+- [ ] 我能区分节点坐标下标 `r[i]` 与裸坐标，并用 `for i in 1:nnode`。
+- [ ] 我能判断标量、向量和二阶张量函数的形状。
+- [ ] 我能使用纯函数表达材料关系与解析源项。
+- [ ] 我能说明八种 effect 及其推断规则，以及为何含 `read/write/log` 的函数不能在 `formula` 中调用。
+- [ ] 我能说明 statement 位置零返回调用的内联前导与前导白名单。
+- [ ] 我能区分 `pdelib` 的 `function` 资源与语言内建的 15 个标准名。
+- [ ] 我能说明四类领域资源与通用程序单位、资源搜索链、查找键大小写不敏感。
+- [ ] 我能按名称空间查找标准库函数、编写项目依赖文件并选择资源版本。
+
+## 11.18 本章小结（Chapter Summary）
+
+`function` 为 NML 提供类型明确、形状明确的可复用计算单元，函数名字是逻辑名、文件路径只决定扫描范围。形参规范上必须 `::type` 标注，返回类型可显式可推断；`coor(...)` 声明坐标环境，`r[i]` 是节点坐标数组分量，与裸坐标（积分点标量）不同，`for i in 1:nnode` 遍历节点。effect 由体内容推断（八种），没有 `effect = ...` 语法，含 `read`/`write`/`log` 的函数不能在 `formula` 中调用，`$name(...)` 不参与推断。statement 位置的零返回调用被内联进单元子程序前导，受封闭的前导白名单约束。标准库中 `pdelib` 的 `function`（按坐标后缀组织、查找键不敏感）与语言内建的 15 个标准名（敏感且必须小写）是两层不同的东西。资源系统通过规范名称、别名、版本和搜索链连接函数、离散资源与项目；`element`/`quadrature` 按逻辑名引用。至此，NML 四类领域资源、通用程序单位`function`及其横向复用层已形成完整图景。

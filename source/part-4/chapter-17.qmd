@@ -1,0 +1,1393 @@
+# 第十七章 标量椭圆方程（Scalar Elliptic Equation）与热传导（Heat Conduction） {#sec-ch17}
+
+## 本章学习目标（Learning Objectives）
+
+完成本章后，读者能够：
+
+1. 从守恒定律建立Poisson方程和稳态热传导方程；
+2. 区分本质边界条件（essential boundary condition）与自然边界条件（natural boundary condition）；
+3. 从强形式（strong form）推导弱形式（weak form）；
+4. 说明双线性型（bilinear form）的连续性、强制性与对称性；
+5. 使用Lax–Milgram定理说明椭圆问题的适定性；
+6. 建立有限元离散、局部矩阵和全局代数系统；
+7. 使用L2误差、H1半范误差和观测收敛阶分析空间离散；
+8. 处理分片材料、内部界面和通量连续条件；
+9. 建立瞬态热传导的半离散系统；
+10. 推导向后Euler方法、Crank–Nicolson方法和一般theta格式；
+11. 使用NML表达材料参数、端口、未知量、弱形式、边界条件和求解算法；
+12. 组织一个包含mesh、数据、运行配置和结果的完整扩散项目。
+
+## 17.1 本篇应用章的统一学习路径
+
+第四篇把前四篇的数学、语言、离散和编译知识放入典型偏微分方程（partial differential equation, PDE）中。每一章沿同一条路径展开：
+
+```text
+工程或科学问题
+  → 物理守恒与本构关系
+  → 强形式与边界条件
+  → 函数空间与弱形式
+  → 有限元离散
+  → NML源程序
+  → N-IR与原生程序
+  → 数值结果
+  → 误差、守恒与收敛解释
+```
+
+一个完整应用可以表示为
+
+$$
+\mathcal A=
+(\mathcal P,\mathcal S,\mathcal W,\mathcal D,
+\mathcal L,\mathcal X,\mathcal R),
+$$ {#eq-17-1}
+
+其中：
+
+- $\mathcal P$为问题与物理量；
+- $\mathcal S$为强形式、边界条件和初始条件；
+- $\mathcal W$为函数空间与弱形式；
+- $\mathcal D$为离散空间、积分和约束；
+- $\mathcal L$为NML语言表达；
+- $\mathcal X$为编译与执行配置；
+- $\mathcal R$为结果解释、误差与收敛。
+
+本章使用Poisson方程、稳态热传导、材料界面和瞬态热传导建立第一个完整应用模板。
+
+## 17.2 从局部守恒到标量扩散方程
+
+设$\Omega\subset\mathbb R^d$为有界区域，$u:\Omega\to\mathbb R$为标量场（scalar field），$\boldsymbol j$为通量（flux），$f$为体源（volumetric source）。稳态局部守恒写为
+
+$$
+-\nabla\cdot\boldsymbol j=f
+\quad\text{in }\Omega.
+$$ {#eq-17-2}
+
+线性各向同性扩散定律为
+
+$$
+\boldsymbol j=-a\nabla u,
+\qquad a(\boldsymbol x)>0.
+$$ {#eq-17-3}
+
+代入守恒方程得到标量椭圆方程
+
+$$
+-\nabla\cdot(a\nabla u)=f
+\quad\text{in }\Omega.
+$$ {#eq-17-4}
+
+系数$a$在不同应用中具有不同物理含义：
+
+| 应用 | 未知量$u$ | 系数$a$ | 通量$\boldsymbol j$ | 源项$f$ |
+|---|---|---|---|---|
+| 热传导 | 温度$T$ | 导热系数$k$ | 热流密度 | 体热源$q$ |
+| 物质扩散 | 浓度$c$ | 扩散率$D$ | 质量通量 | 生成率 |
+| 静电势 | 电势$\phi$ | 介电系数$\varepsilon$ | 电位移的符号变体 | 电荷密度 |
+| 多孔介质势流 | 势或压力 | 渗透相关系数 | 体积通量 | 注入率 |
+
+同一个弱形式结构可以服务于多种标量扩散问题。
+
+## 17.3 Poisson方程
+
+Poisson方程（Poisson equation）是@eq-17-4在$a=1$时的形式：
+
+$$
+-\Delta u=f
+\quad\text{in }\Omega.
+$$ {#eq-17-5}
+
+当$f=0$时得到Laplace方程（Laplace equation）
+
+$$
+-\Delta u=0.
+$$ {#eq-17-6}
+
+Poisson方程适合作为NML入门主例，原因包括：
+
+- 数学结构清晰；
+- 弱形式只有扩散项和载荷项；
+- 离散矩阵通常对称正定；
+- 制造解容易构造；
+- 空间误差阶具有标准理论；
+- 同一结构可以扩展到稳态热传导和瞬态扩散。
+
+## 17.4 边界条件
+
+把边界分成互不重叠的三部分：
+
+$$
+\partial\Omega=
+\overline{\Gamma_D\cup\Gamma_N\cup\Gamma_R}.
+$$ {#eq-17-7}
+
+### 17.4.1 Dirichlet边界条件
+
+Dirichlet边界条件（Dirichlet boundary condition）规定场值：
+
+$$
+u=\bar u
+\quad\text{on }\Gamma_D.
+$$ {#eq-17-8}
+
+它属于本质边界条件，并进入试验空间和检验空间的定义。
+
+### 17.4.2 Neumann边界条件
+
+Neumann边界条件（Neumann boundary condition）规定外法向通量：
+
+$$
+\boldsymbol j\cdot\boldsymbol n=\bar j_n
+\quad\text{on }\Gamma_N.
+$$ {#eq-17-9}
+
+由$\boldsymbol j=-a\nabla u$可写为
+
+$$
+-a\nabla u\cdot\boldsymbol n=\bar j_n.
+$$ {#eq-17-10}
+
+它属于自然边界条件，并通过边界积分进入弱形式。
+
+### 17.4.3 Robin边界条件
+
+Robin边界条件（Robin boundary condition）组合场值与通量：
+
+$$
+-a\nabla u\cdot\boldsymbol n
+=h(u-u_\infty)
+\quad\text{on }\Gamma_R.
+$$ {#eq-17-11}
+
+热传导中的对流换热边界是典型Robin条件，其中$h$为换热系数，$u_\infty$为环境温度。
+
+## 17.5 从强形式到弱形式
+
+定义满足Dirichlet条件的试验空间
+
+$$
+V_{\bar u}
+=
+\{w\in H^1(\Omega):
+w|_{\Gamma_D}=\bar u\},
+$$ {#eq-17-12}
+
+以及齐次检验空间
+
+$$
+V_0
+=
+\{v\in H^1(\Omega):
+v|_{\Gamma_D}=0\}.
+$$ {#eq-17-13}
+
+将@eq-17-4乘以检验函数$v\in V_0$，并在$\Omega$上积分：
+
+$$
+\int_\Omega
+-v\,\nabla\cdot(a\nabla u)\,d\Omega
+=
+\int_\Omega fv\,d\Omega.
+$$ {#eq-17-14}
+
+应用Green公式得到
+
+$$
+\int_\Omega a\nabla v\cdot\nabla u\,d\Omega
+-\int_{\partial\Omega}
+v\,a\nabla u\cdot\boldsymbol n\,d\Gamma
+=
+\int_\Omega fv\,d\Omega.
+$$ {#eq-17-15}
+
+代入Neumann条件和Robin条件，弱形式为：求$u\in V_{\bar u}$，使任意$v\in V_0$满足
+
+$$
+\begin{aligned}
+\int_\Omega a\nabla v\cdot\nabla u\,d\Omega
++\int_{\Gamma_R}hvu\,d\Gamma
+&=
+\int_\Omega fv\,d\Omega\\
+&\quad
++\int_{\Gamma_N}\bar j_n v\,d\Gamma
++\int_{\Gamma_R}h u_\infty v\,d\Gamma.
+\end{aligned}
+$$ {#eq-17-16}
+
+弱形式把二阶空间导数降低为一阶导数，并自然容纳Neumann与Robin边界项。
+
+## 17.6 双线性型与线性泛函
+
+定义
+
+$$
+a_\Omega(u,v)
+=
+\int_\Omega a\nabla v\cdot\nabla u\,d\Omega
++\int_{\Gamma_R}huv\,d\Gamma,
+$$ {#eq-17-17}
+
+$$
+\ell(v)
+=
+\int_\Omega fv\,d\Omega
++\int_{\Gamma_N}\bar j_n v\,d\Gamma
++\int_{\Gamma_R}h u_\infty v\,d\Gamma.
+$$ {#eq-17-18}
+
+弱形式简写为
+
+$$
+a_\Omega(u,v)=\ell(v)
+\qquad\forall v\in V_0.
+$$ {#eq-17-19}
+
+当$a(\boldsymbol x)\ge a_0>0$、$h\ge0$且$\Gamma_D$具有正测度时，双线性型具有：
+
+- **连续性（continuity）**
+
+  $$
+  |a_\Omega(w,v)|
+  \le C_a\|w\|_{H^1(\Omega)}
+  \|v\|_{H^1(\Omega)};
+  $$ {#eq-17-20}
+
+- **强制性（coercivity）**
+
+  $$
+  a_\Omega(v,v)
+  \ge c_a\|v\|_{H^1(\Omega)}^2;
+  $$ {#eq-17-21}
+
+- **对称性（symmetry）**
+
+$$
+a_\Omega(w,v)=a_\Omega(v,w).
+$$ {#eq-17-22}
+
+### 定理17.1 椭圆弱问题的唯一可解性
+
+设$a_\Omega(\cdot,\cdot)$在$V_0$上连续且强制，$\ell$为连续线性泛函。给定一个满足Dirichlet边界值的提升函数$u_g$，弱问题存在唯一解$u=u_g+w$，其中$w\in V_0$。
+
+**证明**
+
+把$u=u_g+w$代入@eq-17-19，得到
+
+$$
+a_\Omega(w,v)
+=
+\ell(v)-a_\Omega(u_g,v)
+\qquad\forall v\in V_0.
+$$ {#eq-17-23}
+
+右端是$V_0$上的连续线性泛函。Lax–Milgram定理（Lax–Milgram theorem）给出唯一的$w\in V_0$。由$u=u_g+w$得到唯一的$u\in V_{\bar u}$。证毕。
+
+## 17.7 纯Neumann问题
+
+当$\Gamma_D$为空且$\Gamma_R$为空时，常数函数属于算子零空间。解的存在需要相容条件
+
+$$
+\int_\Omega f\,d\Omega
++\int_{\Gamma_N}\bar j_n\,d\Gamma
+=0.
+$$ {#eq-17-24}
+
+压力或势的代表可以通过零均值条件选定：
+
+$$
+\int_\Omega u\,d\Omega=0.
+$$ {#eq-17-25}
+
+对应离散系统可以使用一个均值约束、一个参考自由度或零空间感知求解器。
+
+## 17.8 有限元离散
+
+选取有限维空间$V_h\subset H^1(\Omega)$，基函数为$\{N_i\}_{i=1}^{n}$。离散解写为
+
+$$
+u_h=\sum_{j=1}^{n}U_jN_j.
+$$ {#eq-17-26}
+
+Galerkin方法（Galerkin method）取相同空间作为试验空间和检验空间。代入弱形式得到
+
+$$
+KU=F.
+$$ {#eq-17-27}
+
+矩阵与向量为
+
+$$
+K_{ij}
+=
+\int_\Omega a\nabla N_i\cdot\nabla N_j\,d\Omega
++\int_{\Gamma_R}hN_iN_j\,d\Gamma,
+$$ {#eq-17-28}
+
+$$
+F_i
+=
+\int_\Omega fN_i\,d\Omega
++\int_{\Gamma_N}\bar j_nN_i\,d\Gamma
++\int_{\Gamma_R}hu_\infty N_i\,d\Gamma.
+$$ {#eq-17-29}
+
+对每个cell $e$，局部对象为
+
+$$
+K_e
+=
+\int_{\Omega_e}aB_e^{\mathsf T}B_e\,d\Omega
++\int_{\Gamma_R\cap\partial\Omega_e}
+hN_e^{\mathsf T}N_e\,d\Gamma,
+$$ {#eq-17-30}
+
+$$
+F_e
+=
+\int_{\Omega_e}N_e^{\mathsf T}f\,d\Omega
++\int_{\Gamma_N\cap\partial\Omega_e}
+N_e^{\mathsf T}\bar j_n\,d\Gamma
++\int_{\Gamma_R\cap\partial\Omega_e}
+N_e^{\mathsf T}hu_\infty\,d\Gamma.
+$$ {#eq-17-31}
+
+这里$B_e$收集物理坐标中的基函数梯度。
+
+## 17.9 离散矩阵的结构
+
+对于充分Dirichlet约束和正系数$a$，离散刚度矩阵具有：
+
+- 对称性$K^{\mathsf T}=K$；
+- 正定性$U^{\mathsf T}KU>0$；
+- 稀疏性；
+- 网格邻接决定的非零模式；
+- 适合共轭梯度法（conjugate gradient method, CG）的算子结构。
+
+能量泛函（energy functional）为
+
+$$
+J(v)
+=
+\frac12a_\Omega(v,v)-\ell(v).
+$$ {#eq-17-32}
+
+离散解满足
+
+$$
+u_h=\operatorname*{arg\,min}_{v_h\in V_{h,\bar u}}J(v_h).
+$$ {#eq-17-33}
+
+### 定理17.2 Galerkin正交性
+
+设$u$为弱解，$u_h$为有限元解，则
+
+$$
+a_\Omega(u-u_h,v_h)=0
+\qquad\forall v_h\in V_{h,0}.
+$$ {#eq-17-34}
+
+**证明**
+
+连续问题和离散问题对任意$v_h\in V_{h,0}$分别满足
+
+$$
+a_\Omega(u,v_h)=\ell(v_h),
+\qquad
+a_\Omega(u_h,v_h)=\ell(v_h).
+$$
+
+两式相减即得@eq-17-34。证毕。
+
+## 17.10 误差范数与收敛阶
+
+常用误差量包括
+
+$$
+e_{L^2}
+=
+\|u-u_h\|_{L^2(\Omega)},
+$$ {#eq-17-35}
+
+$$
+e_{H^1}
+=
+|u-u_h|_{H^1(\Omega)}
+=
+\|\nabla(u-u_h)\|_{L^2(\Omega)}.
+$$ {#eq-17-36}
+
+对规则网格和充分光滑的真解，一次Lagrange有限元通常满足
+
+$$
+e_{L^2}=O(h^2),
+\qquad
+e_{H^1}=O(h).
+$$ {#eq-17-37}
+
+相邻网格上的观测收敛阶（observed order of convergence）为
+
+$$
+p
+=
+\frac{\log(e_h/e_{h/r})}{\log r},
+$$ {#eq-17-38}
+
+其中$r$为网格细化比。网格序列、积分阶数、边界表示和误差积分方式应保持一致。
+
+## 17.11 制造解方法
+
+制造解方法（method of manufactured solutions, MMS）先选择光滑函数$u^\star$，再由微分方程计算源项和边界数据。对单位正方形，可取
+
+$$
+u^\star(x,y)
+=x(1-x)y(1-y).
+$$ {#eq-17-39}
+
+在$a=1$时，对应源项为
+
+$$
+f
+=-\Delta u^\star
+=2\bigl[x(1-x)+y(1-y)\bigr].
+$$ {#eq-17-40}
+
+该函数在整个边界上为零，适合齐次Dirichlet条件。计算流程为：
+
+1. 生成一组逐级细化mesh；
+2. 在每个mesh上求$u_h$；
+3. 使用高阶积分计算$e_{L^2}$与$e_{H^1}$；
+4. 使用@eq-17-38计算观测阶；
+5. 比较误差曲线与理论阶。
+
+## 17.12 Poisson问题的NML表达
+
+下面给出完整的域公式（formula）。扩散系数$a$作为材料参数（material），源项$f$作为模型参数（parameter）；若源项是空间变化场，则改用端口`#srcf(f)`（见§7.5.1）。
+
+```nml
+formula poisson : domain
+  coor(x, y)
+  unknown(u)
+  material(a = 1.0)
+  parameter(f = 0.0)
+  vol = vol.xy()
+  stif = a * vol * ([u/x; u/x] + [u/y; u/y])
+  load = f * vol * [u]
+end
+```
+
+稳态求解由`ell`算法（椭圆型稳态求解）完成。`ell`只取刚度与载荷两个贡献槽，质量项被装配但不进方程——这与公式`heat`（§2.5）的处理一致。
+
+```nml
+algorithm ell
+  S::ten(2)
+  F::ten(1)
+  U::ten(1)
+  equation
+    matrix = [S]
+    force = [F]
+  end
+  solution U
+    write(unod, U)
+  end
+end
+```
+
+模型（model）把公式、算法、单元和积分规则组织为计算场`#a`：
+
+```nml
+model poisson_unit_square
+  coor = xy
+  elem = q4
+  quad = g2
+
+  field
+    #a ell
+      poisson
+    end
+  end
+
+  workflow
+    start(#a)
+    solve(#a)
+    write(result)
+  end
+end
+```
+
+这里`imp`工作流（workflow）就是`start(#a)`加`solve(#a)`两句：
+
+```nml
+workflow imp(#a)
+  start(#a)
+  solve(#a)
+end
+```
+
+这段程序中的对象关系为：
+
+| NML对象 | 数学含义 | 执行位置 |
+|---|---|---|
+| `coor = xy` | 空间坐标 | 几何映射与积分点 |
+| `material` / `parameter` | 常量扩散系数与源项 | 积分核 |
+| `unknown` | 待求场$u$ | 自由度与solution |
+| `#srcf` 端口（空间变化源场） | 已给定源场 | 积分点读取 |
+| `formula` | 弱形式贡献 | 单元核与装配 |
+| 本质边界（`bc`逻辑域 + 项目输入） | Dirichlet条件 | 约束阶段 |
+| `algorithm`（`ell`） | 装配与求解次序 | 运行时 |
+
+“formula poisson : domain”表示积分形式定义在数学域上。`cell`表示mesh中的最高维实体，并在运行时承载域积分。
+
+**本质边界不写公式。** Dirichlet条件由`bc`逻辑域与项目输入给出边界选择器、场分量和数值，`model`选择约束策略，`ell`算法（其`essential`策略为规范声明、当前解析器尚未落地）与运行时执行消元或其他支持方法。把本质边界写成公式会被当成弱形式项，得到错误的离散系统。
+
+## 17.13 混合边界条件的NML表达
+
+包含Dirichlet、Neumann和Robin条件的形式可以分为一个域公式和两个边界公式（boundary）。Dirichlet条件同样不写公式，由`bc`逻辑域给出。
+
+域公式贡献刚度与载荷：
+
+```nml
+formula diffusion_volume : domain
+  coor(x, y)
+  unknown(u)
+  material(a = 1.0)
+  parameter(f = 0.0)
+  vol = vol.xy()
+  stif = a * vol * ([u/x; u/x] + [u/y; u/y])
+  load = f * vol * [u]
+end
+```
+
+Neumann边界公式只贡献载荷（注意`coor(x)`只有一个坐标——二维问题的边界是一维的）：
+
+```nml
+formula neumann_load : boundary
+  coor(x)
+  unknown(u)
+  material(q_n = 0.0)
+  mass = 0.0
+  stif = 0.0 * [u; u]
+  load = q_n * [u]
+end
+```
+
+Robin边界公式同时贡献刚度与载荷：
+
+```nml
+formula robin_exchange : boundary
+  coor(x)
+  unknown(u)
+  material(h = 5.0, u_inf = 0.0)
+  mass = 0.0
+  stif = h * [u; u]
+  load = h * u_inf * [u]
+end
+```
+
+三个公式共同装配进同一个代数系统（`ell`取全部`stif`与`load`贡献）：
+
+```nml
+model mixed_diffusion
+  coor = xy
+  elem = q4
+  quad = g2
+
+  field
+    #a ell
+      diffusion_volume
+      neumann_load
+      robin_exchange
+    end
+  end
+
+  workflow
+    start(#a)
+    solve(#a)
+    write(result)
+  end
+end
+```
+
+对照弱形式：
+
+- `diffusion_volume`的`stif` → $\int_\Omega a\nabla v\cdot\nabla u\,d\Omega$，`load` → $\int_\Omega fv\,d\Omega$；
+- `neumann_load`的`load = q_n*[u]` → $\int_{\Gamma_N}\bar j_n v\,d\Gamma$；
+- `robin_exchange`的`stif = h*[u;u]` → $\int_{\Gamma_R}hvu\,d\Gamma$，`load = h*u_inf*[u]` → $\int_{\Gamma_R}h u_\infty v\,d\Gamma$。
+
+边界通量的符号取决于外法向和通量定义。项目说明应把$\boldsymbol j=-a\nabla u$与正通量方向写清楚。
+
+## 17.14 稳态热传导
+
+稳态热传导（steady heat conduction）以温度$T$为未知量：
+
+$$
+-\nabla\cdot(k\nabla T)=q
+\quad\text{in }\Omega,
+$$ {#eq-17-41}
+
+其中$k$为导热系数（thermal conductivity），$q$为体热源（volumetric heat source）。热流密度遵循Fourier定律（Fourier's law）
+
+$$
+\boldsymbol q_h=-k\nabla T.
+$$ {#eq-17-42}
+
+对流换热边界为
+
+$$
+-k\nabla T\cdot\boldsymbol n
+=h(T-T_\infty).
+$$ {#eq-17-43}
+
+对应弱形式为
+
+$$
+\begin{aligned}
+\int_\Omega k\nabla w\cdot\nabla T\,d\Omega
++\int_{\Gamma_h}hwT\,d\Gamma
+=
+\int_\Omega qw\,d\Omega
++\int_{\Gamma_q}\bar q_nw\,d\Gamma
++\int_{\Gamma_h}hT_\infty w\,d\Gamma.
+\end{aligned}
+$$ {#eq-17-44}
+
+## 17.15 分片材料与内部界面
+
+设区域由两个材料子域组成：
+
+$$
+\Omega=\Omega_1\cup\Omega_2,
+\qquad
+\Gamma_I=\overline{\Omega_1}\cap\overline{\Omega_2}.
+$$ {#eq-17-45}
+
+导热系数为分片函数
+
+$$
+k(\boldsymbol x)
+=
+\begin{cases}
+k_1,&\boldsymbol x\in\Omega_1,\\
+k_2,&\boldsymbol x\in\Omega_2.
+\end{cases}
+$$ {#eq-17-46}
+
+理想接触界面（perfect thermal interface）满足温度连续和法向热流连续：
+
+$$
+\llbracket T\rrbracket_{\Gamma_I}=0,
+$$ {#eq-17-47}
+
+$$
+\llbracket\boldsymbol q_h\cdot\boldsymbol n_I
+\rrbracket_{\Gamma_I}=0.
+$$ {#eq-17-48}
+
+这里跳量（jump）采用从$\Omega_1$指向$\Omega_2$的统一界面法向。连续Galerkin空间自动表达温度连续。分片系数在每个积分点依据cell材料tag读取。
+
+当界面存在接触热阻$R_c$时，可以引入温度跳量：
+
+$$
+T_1-T_2
+=R_c q_n.
+$$ {#eq-17-49}
+
+这类问题适合使用界面形式、mortar方法或双场表述。
+
+## 17.16 材料输入的NML表达
+
+空间变化的导热系数通过材料记录（material record）按位置读入，用`material`声明：
+
+```nml
+formula steady_heat : domain
+  coor(x, y)
+  unknown(u)
+  material(k = 1.0)
+  parameter(q = 0.0)
+  vol = vol.xy()
+  stif = k * vol * ([u/x; u/x] + [u/y; u/y])
+  load = q * vol * [u]
+end
+```
+
+材料数据由`material`逻辑域在运行时按cell tag读入，覆盖默认值。模型把它装配为稳态热传导计算场：
+
+```nml
+model two_material_heat
+  coor = xy
+  elem = q4
+  quad = g2
+
+  field
+    #a ell
+      steady_heat
+    end
+  end
+
+  workflow
+    start(#a)
+    solve(#a)
+    write(result)
+  end
+end
+```
+
+体热源若随空间变化，应改用端口`#srcf(q)`（§7.5.1），而非`material`。
+
+材料数据文件可以写成（具体字段与格式由后端专用规范规定）：
+
+```toml
+[materials.left]
+tag = 1
+conductivity = 1.0
+
+[materials.right]
+tag = 2
+conductivity = 10.0
+```
+
+运行时根据cell tag把材料值映射到积分点。
+
+## 17.17 各向异性扩散
+
+各向异性扩散（anisotropic diffusion）使用对称正定张量$\boldsymbol K$：
+
+$$
+\boldsymbol q_h
+=-\boldsymbol K\nabla T.
+$$ {#eq-17-50}
+
+强形式为
+
+$$
+-\nabla\cdot(\boldsymbol K\nabla T)=q.
+$$ {#eq-17-51}
+
+弱形式中的扩散项为
+
+$$
+\int_\Omega
+\nabla w\cdot\boldsymbol K\nabla T\,d\Omega.
+$$ {#eq-17-52}
+
+NML中按分量展开为四个双线性项。若张量主方向随空间变化，可由端口`#cond(kxx, kyy, kxy)`按位置提供各分量；下面以`material`给出常值示例：
+
+```nml
+formula aniso_heat : domain
+  coor(x, y)
+  unknown(u)
+  material(kxx = 1.0, kyy = 1.0, kxy = 0.0)
+  parameter(q = 0.0)
+  vol = vol.xy()
+  cxx = kxx * vol
+  cxy = kxy * vol
+  cyy = kyy * vol
+  stif = cxx * [u/x; u/x] + cxy * [u/x; u/y] + cxy * [u/y; u/x] + cyy * [u/y; u/y]
+  load = q * vol * [u]
+end
+```
+
+张量的坐标系、对称性、单位和正定性属于材料schema。若材料主方向随空间变化，运行时在积分点完成局部坐标到全局坐标的旋转。
+
+## 17.18 全局热平衡
+
+对稳态热方程在全域积分，得到
+
+$$
+\int_\Omega q\,d\Omega
+-\int_{\partial\Omega}
+\boldsymbol q_h\cdot\boldsymbol n\,d\Gamma
+=0.
+$$ {#eq-17-53}
+
+定义热平衡量
+
+$$
+\mathcal B_Q
+=
+\int_\Omega q\,d\Omega
+-\int_{\partial\Omega}
+\boldsymbol q_h\cdot\boldsymbol n\,d\Gamma.
+$$ {#eq-17-54}
+
+相对热平衡差为
+
+$$
+\eta_Q
+=
+\frac{|\mathcal B_Q|}
+{\max(Q_{\mathrm{in}},Q_{\mathrm{out}},Q_{\mathrm{scale}})}.
+$$ {#eq-17-55}
+
+热平衡检查适合与温度误差、界面通量和线性残量一起使用。它直接连接局部守恒方程与全局结果。
+
+## 17.19 瞬态热传导
+
+瞬态热传导（transient heat conduction）加入储热项：
+
+$$
+\rho c_p\frac{\partial T}{\partial t}
+-\nabla\cdot(k\nabla T)
+=q
+\quad\text{in }\Omega\times(0,t_f],
+$$ {#eq-17-56}
+
+其中：
+
+- $\rho$为密度（density）；
+- $c_p$为比热容（specific heat capacity）；
+- $\rho c_p$为体积热容（volumetric heat capacity）；
+- $t_f$为终止时间。
+
+初始条件（initial condition）为
+
+$$
+T(\boldsymbol x,0)=T_0(\boldsymbol x).
+$$ {#eq-17-57}
+
+弱形式为
+
+$$
+\int_\Omega
+\rho c_p w\frac{\partial T}{\partial t}\,d\Omega
++\int_\Omega k\nabla w\cdot\nabla T\,d\Omega
+=\ell_T(w).
+$$ {#eq-17-58}
+
+## 17.20 半离散系统
+
+将空间离散解写为
+
+$$
+T_h(\boldsymbol x,t)
+=\sum_{j=1}^{n}T_j(t)N_j(\boldsymbol x).
+$$ {#eq-17-59}
+
+得到常微分方程系统
+
+$$
+M\dot T+KT=F(t),
+$$ {#eq-17-60}
+
+其中热容量矩阵（capacity matrix）与刚度矩阵为
+
+$$
+M_{ij}
+=
+\int_\Omega\rho c_p N_iN_j\,d\Omega,
+$$ {#eq-17-61}
+
+$$
+K_{ij}
+=
+\int_\Omega k\nabla N_i\cdot\nabla N_j\,d\Omega
++\int_{\Gamma_h}hN_iN_j\,d\Gamma.
+$$ {#eq-17-62}
+
+一致质量矩阵（consistent mass matrix）保留@eq-17-61的全部非零项。集中质量矩阵（lumped mass matrix）常通过行和构造：
+
+$$
+M^{\mathrm{lump}}_{ii}
+=\sum_jM_{ij},
+\qquad
+M^{\mathrm{lump}}_{ij}=0
+\quad(i\ne j).
+$$ {#eq-17-63}
+
+## 17.21 theta时间积分格式
+
+对时间点$t_n$和$t_{n+1}=t_n+\Delta t$，theta格式（theta method）写为
+
+$$
+M\frac{T^{n+1}-T^n}{\Delta t}
++K\bigl[\theta T^{n+1}+(1-\theta)T^n\bigr]
+=
+\theta F^{n+1}+(1-\theta)F^n.
+$$ {#eq-17-64}
+
+整理得到
+
+$$
+\left(
+\frac{M}{\Delta t}+\theta K
+\right)T^{n+1}
+=
+\left(
+\frac{M}{\Delta t}-(1-\theta)K
+\right)T^n
++\theta F^{n+1}+(1-\theta)F^n.
+$$ {#eq-17-65}
+
+常用取值为：
+
+| 方法 | $\theta$ | 时间精度 | 主要性质 |
+|---|---:|---:|---|
+| 向前Euler（forward Euler） | 0 | 一阶 | 显式、受稳定步长约束 |
+| 向后Euler（backward Euler） | 1 | 一阶 | 隐式、耗散较强 |
+| Crank–Nicolson方法 | 1/2 | 二阶 | 隐式、耗散较弱 |
+
+观测时间阶为
+
+$$
+p_t
+=
+\frac{\log(e_{\Delta t}/e_{\Delta t/r})}
+{\log r}.
+$$ {#eq-17-66}
+
+时间阶研究需要使空间误差显著小于时间误差，或使用空间上可精确表示的制造解。
+
+## 17.22 离散能量
+
+对无源、齐次边界的半离散系统
+
+$$
+M\dot T+KT=0,
+$$ {#eq-17-67}
+
+定义热状态能量
+
+$$
+E(t)=\frac12T(t)^{\mathsf T}MT(t).
+$$ {#eq-17-68}
+
+两侧左乘$T^{\mathsf T}$，得到
+
+$$
+\frac{dE}{dt}
+=-T^{\mathsf T}KT
+\le0.
+$$ {#eq-17-69}
+
+### 定理17.3 向后Euler格式的能量衰减
+
+设$M$对称正定，$K$对称半正定。对无源系统，向后Euler更新满足
+
+$$
+E^{n+1}\le E^n.
+$$ {#eq-17-70}
+
+**证明**
+
+向后Euler格式为
+
+$$
+M\frac{T^{n+1}-T^n}{\Delta t}
++KT^{n+1}=0.
+$$
+
+左乘$(T^{n+1})^{\mathsf T}$，并使用恒等式
+
+$$
+2a^{\mathsf T}M(a-b)
+=
+\|a\|_M^2-\|b\|_M^2+\|a-b\|_M^2,
+$$
+
+得到
+
+$$
+E^{n+1}-E^n
+=
+-\frac12\|T^{n+1}-T^n\|_M^2
+-\Delta t\,
+(T^{n+1})^{\mathsf T}KT^{n+1}.
+$$
+
+右端小于等于零，@eq-17-70成立。证毕。
+
+## 17.23 瞬态热问题的NML表达
+
+域公式同时给出质量、刚度与载荷三项贡献——与稳态公式的唯一差别是多了一个`mass`项：
+
+```nml
+formula transient_heat : domain
+  coor(x, y)
+  unknown(u)
+  material(k = 45.0, rho = 7800.0, cp = 500.0)
+  parameter(q = 0.0)
+  vol = vol.xy()
+  rho_cp = rho * cp
+  mass = rho_cp * vol * [u; u]
+  stif = k * vol * ([u/x; u/x] + [u/y; u/y])
+  load = q * vol * [u]
+end
+```
+
+时间格式由算法决定，不在公式里。Crank–Nicolson（$\theta=1/2$）对应算法`par`：
+
+```nml
+algorithm par
+  runtime(dt)
+  lumped = true
+  initial(U)
+  S::ten(2)
+  M::ten(2)
+  F::ten(1)
+  U::ten(1)
+  equation
+    read(unod, U)
+    matrix = [S]*dt/2 + [M]
+    force = [F]*dt - [S*U]*dt/2 + [M*U]
+  end
+  solution U
+    write(unod, U)
+  end
+end
+```
+
+对照@eq-17-65在$\theta=1/2$时：
+
+| NML | 数学 |
+|---|---|
+| `read(unod, U)` | 读入上一时刻的$U^n$ |
+| `matrix = [S]*dt/2 + [M]` | $K\Delta t/2 + M$ |
+| `force = [F]*dt - [S*U]*dt/2 + [M*U]` | $F\Delta t - K U^n\Delta t/2 + M U^n$ |
+| `solution U` / `write(unod, U)` | 解出并写回$U^{n+1}$ |
+
+时间推进由工作流`bft`（before time）完成：它在每步推进`time`、`it`并设置停机标志`nstop`，本身不求解；求解交给`imp(#a)`。
+
+```nml
+workflow bft
+  runtime(time, dt, tmax, it)
+  if it == 0
+    read(sys, tmax, dt)
+  end
+  time = time + dt
+  it = it + 1
+  if time < tmax
+    nstop = 0
+  else
+    nstop = 1
+  end
+end
+```
+
+模型把公式、算法与时间控制组织起来：
+
+```nml
+model transient_heat
+  coor = xy
+  elem = q4
+  quad = g2
+
+  field
+    #a par
+      transient_heat
+    end
+  end
+
+  workflow
+    bft
+    imp(#a)
+  end
+end
+```
+
+向后Euler（$\theta=1$）只需把算法换成`parb`：
+
+```nml
+algorithm parb
+  runtime(dt)
+  lumped = true
+  initial(U)
+  S::ten(2)
+  M::ten(2)
+  F::ten(1)
+  U::ten(1)
+  equation
+    read(unod, U)
+    matrix = [S]*dt + [M]
+    force = [F]*dt + [M]*[U]
+  end
+  solution U
+    write(unod, U)
+  end
+end
+```
+
+一般theta格式的代数推导（@eq-17-65）是规范允许的写法；当前解析器尚未落地算法级标量参数（如`theta ::real = 0.5`），故下面以`text`围栏给出规范写法，可运行版本见上面的`par`（$\theta=1/2$）与`parb`（$\theta=1$）：
+
+```text
+algorithm par_theta
+  runtime(dt)
+  lumped = true
+  initial(U)
+  theta ::real = 0.5
+  S::ten(2)
+  M::ten(2)
+  F::ten(1)
+  U::ten(1)
+  equation
+    read(unod, U)
+    matrix = [S]*theta + [M]/dt
+    force = [F]*theta + [M]*[U]/dt - [S]*(1.0 - theta)*[U]
+  end
+  solution U
+    write(unod, U)
+  end
+end
+```
+
+注意`dt`在`workflow`里可写，在`formula` / `algorithm`里只读；时间推进由`bft`在工作流层完成，算法层只`read(unod, U)`与`write(unod, U)`做显式保存—恢复。
+
+## 17.24 状态保存与继续运行
+
+瞬态问题的状态保存—恢复由算法的`read(unod, U)` / `write(unod, U)`承担：每步开始时读出场状态$U^n$，求解后写回$U^{n+1}$。时间循环放在工作流里（对应§6.4的“外层驱动程序反复执行”）。一个自包含的时间步进工作流可以写为：
+
+```nml
+workflow advance_heat(#a)
+  runtime(time, dt, tmax, it, nstep)
+  start(#a)
+  for i in 1:nstep
+    time = time + dt
+    it = it + 1
+    solve(#a)
+    write(result)
+  end
+end
+```
+
+其中`#a`使用§17.23的`par`（或`parb`）算法，其`solution U`块已把$U^{n+1}$写回计算场状态。固定步数运行后，继续运行只需从保存的场状态、`time`、`it`与必要历史量接续——这些由`unod`域与运行时持久化，无需在公式层另设全局变量。
+
+## 17.25 结果解释
+
+标量扩散结果适合从五个角度阅读。
+
+### 17.25.1 场值范围
+
+记录
+
+$$
+u_{\min}=\min_{\Omega}u_h,
+\qquad
+u_{\max}=\max_{\Omega}u_h.
+$$ {#eq-17-72}
+
+边界值、源项符号和最大值原理为场值范围提供数学参照。
+
+### 17.25.2 通量
+
+离散通量为
+
+$$
+\boldsymbol j_h=-a\nabla u_h.
+$$ {#eq-17-73}
+
+一次连续有限元的梯度在cell内部定义，并在cell边界上具有分片特征。可视化时可使用cell值、积分点值或投影到连续空间的值。
+
+### 17.25.3 线性残量
+
+$$
+r=F-KU,
+\qquad
+\eta_r
+=
+\frac{\|r\|_2}
+{\max(\|F\|_2,\varepsilon)}.
+$$ {#eq-17-74}
+
+它反映代数求解器达到的容差。
+
+### 17.25.4 误差和收敛
+
+有解析解或制造解时，报告L2误差、H1半范误差和观测阶。只有参考解时，可以报告离散解差
+
+$$
+\eta_h
+=
+\frac{\|u_{h/2}-\mathcal I_{h\to h/2}u_h\|}
+{\|u_{h/2}\|+\varepsilon},
+$$ {#eq-17-75}
+
+其中$\mathcal I_{h\to h/2}$把粗网格解传到细网格空间。
+
+### 17.25.5 守恒与界面
+
+材料界面问题报告温度跳量、法向通量差和全局热平衡量。瞬态问题还报告时间步、离散能量和继续运行状态。
+
+## 17.26 完整Poisson项目
+
+推荐目录结构为：
+
+```text
+poisson_mms/
+  model/
+    poisson.nml
+  mesh/
+    square_level_1.msh
+    square_level_2.msh
+    square_level_3.msh
+  data/
+    source.toml
+    boundary.toml
+  run/
+    solve.toml
+    convergence.toml
+  results/
+    level_1/
+    level_2/
+    level_3/
+  metadata/
+    model-summary.json
+    n-ir.json
+    build-summary.json
+```
+
+运行配置示例（具体字段与格式由后端专用规范规定）：
+
+```toml
+[project]
+model = "model/poisson.nml"
+entry = "poisson_unit_square"
+
+[mesh]
+sequence = [
+  "mesh/square_level_1.msh",
+  "mesh/square_level_2.msh",
+  "mesh/square_level_3.msh"
+]
+
+[backend]
+language = "c"
+scalar = "float64"
+optimization = "release"
+
+[solver]
+method = "cg"
+preconditioner = "amg"
+relative_tolerance = 1.0e-11
+maximum_iterations = 1000
+
+[output]
+fields = ["u", "flux"]
+error_norms = ["L2", "H1_seminorm"]
+```
+
+执行顺序为：
+
+1. 读取NML、mesh序列和输入数据；
+2. 为每个mesh建立空间与自由度；
+3. 生成或载入原生后端；
+4. 装配stiffness与rhs；
+5. 施加本质边界条件；
+6. 求得solution；
+7. 计算误差、通量和残量；
+8. 生成误差表与收敛图。
+
+## 17.27 常见现象与排查
+
+### 17.27.1 刚度矩阵奇异
+
+**表现：** 线性求解器报告零枢轴或零空间。
+
+**处理：** 检查Dirichlet边界tag、纯Neumann相容条件、零均值约束和孤立mesh实体。
+
+### 17.27.2 收敛阶偏低
+
+**表现：** L2阶或H1阶低于理论预期。
+
+**处理：** 检查源项符号、边界数据、误差积分阶、mesh细化比、几何表示和解析梯度。
+
+### 17.27.3 热流方向相反
+
+**表现：** 热流从低温区域指向高温区域。
+
+**处理：** 检查Fourier定律中的负号、外法向方向和Neumann数据的符号约定。
+
+### 17.27.4 界面温度或通量出现明显差异
+
+**表现：** 理想接触界面上的温度或法向通量偏离连续条件。
+
+**处理：** 检查材料tag、积分点材料映射、界面法向、网格对齐和传递算子。
+
+### 17.27.5 瞬态解振荡
+
+**表现：** 温度在相邻时间步出现较强交替变化。
+
+**处理：** 比较时间步与扩散时间尺度，检查theta取值、初始条件、边界突变和质量矩阵类型。
+
+### 17.27.6 继续运行结果出现差异
+
+**表现：** 连续运行和分段运行在接续点之后产生差异。
+
+**处理：** 检查时间、计算场状态、时间积分历史、参数、mesh身份和浮点配置。
+
+## 17.28 练习与综合实践（Exercises and Projects）
+
+### 练习17.1 弱形式推导
+
+从@eq-17-4出发，推导同时含Dirichlet、Neumann和Robin边界的弱形式，并说明每一项的符号。
+
+### 练习17.2 纯Neumann问题
+
+证明常数函数属于纯Neumann扩散算子的零空间，并推导@eq-17-24。
+
+### 练习17.3 Q4单元矩阵
+
+在单位正方形参考单元上推导常系数Q4扩散矩阵的积分表达，并列出需要的Gauss积分阶。
+
+### 练习17.4 观测收敛阶
+
+给定误差序列
+
+| $h$ | L2误差 |
+|---:|---:|
+| 1/8 | $1.60\times10^{-3}$ |
+| 1/16 | $4.02\times10^{-4}$ |
+| 1/32 | $1.01\times10^{-4}$ |
+
+计算相邻网格的观测阶。
+
+### 练习17.5 两材料导热
+
+在一维区域$[0,1]$上设置$k_1=1$、$k_2=10$和界面$x=1/2$。给定两端温度，推导分片线性解析解和界面热流。
+
+### 练习17.6 theta格式
+
+从半离散系统@eq-17-60推导@eq-17-65，并分别代入$\theta=1$和$\theta=1/2$。
+
+### 综合实践20.A Poisson空间收敛
+
+建立单位正方形Poisson项目，使用@eq-17-39的制造解。生成至少四级mesh，输出：
+
+- 自由度数量；
+- 非零元数量；
+- L2误差；
+- H1半范误差；
+- 观测收敛阶；
+- 线性残量；
+- 各阶段运行时间。
+
+### 综合实践20.B 瞬态热传导
+
+选择一个具有解析时间因子的温度场，分别使用向后Euler与Crank–Nicolson方法。固定空间mesh并细化时间步，比较：
+
+- 最终时刻L2误差；
+- 观测时间阶；
+- 离散能量；
+- 连续运行与分段运行的结果差；
+- 两种时间格式的耗时。
+
+## 17.29 本章学习检查表（Learning Checklist）
+
+- [ ] 我能从守恒定律和通量定律建立标量扩散方程；
+- [ ] 我能写出Dirichlet、Neumann和Robin边界条件；
+- [ ] 我能从强形式推导弱形式；
+- [ ] 我能说明连续性、强制性、对称性和唯一可解性；
+- [ ] 我能写出局部刚度矩阵和载荷向量；
+- [ ] 我能计算L2误差、H1半范误差和观测阶；
+- [ ] 我能解释材料界面的温度与通量条件；
+- [ ] 我能建立瞬态热传导半离散系统；
+- [ ] 我能推导theta格式并比较常用取值；
+- [ ] 我能使用NML的unknown、端口、formula和algorithm/workflow；
+- [ ] 我能组织Poisson空间收敛项目；
+- [ ] 我能从场值、通量、残量、守恒和能量阅读结果。
+
+## 17.30 本章小结（Chapter Summary）
+
+标量椭圆方程以局部守恒和通量定律为起点。Poisson方程、稳态热传导和各向异性扩散共享同一弱形式骨架。Dirichlet条件进入函数空间，Neumann与Robin条件进入边界积分。
+
+有限元离散把双线性型和线性泛函转换为稀疏代数系统。Galerkin正交性连接连续解与离散解，L2误差、H1半范误差和观测收敛阶描述空间逼近质量。
+
+材料界面通过分片系数、温度连续和法向通量连续连接多个子域。NML使用端口（#port）接收空间变化的材料场和已给定源场，使用formula表达域积分与边界积分，使用algorithm选择时间格式。
+
+瞬态热传导加入容量矩阵和时间积分。theta格式统一向前Euler、向后Euler和Crank–Nicolson方法。完整项目把模型、mesh、数据、运行配置、原生后端和结果组织为可学习、可计算、可扩展的应用。

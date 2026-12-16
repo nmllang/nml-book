@@ -1,0 +1,527 @@
+# 第二章 第一个NML程序：Poisson方程（Poisson Equation） {#sec-ch2}
+
+## 本章学习目标（Learning Objectives）
+
+完成本章后，读者能够：
+
+1. 写出齐次Dirichlet Poisson问题的强形式（strong form）；
+2. 从强形式逐步推导弱形式（weak form）；
+3. 说明试验函数（trial function）与检验函数（test function）的作用；
+4. 使用`formula`编写Poisson弱形式贡献；
+5. 使用`model`绑定计算场、单元和积分规则；
+6. 解释`elem = q4`与`quad = g2`的作用，以及为什么它们必须分开写；
+7. 说明`vol`只提供坐标系测度因子，不包办雅可比与求积系数；
+8. 计算$L^2$误差、$H^1$半范误差和观测收敛阶（observed order of convergence）；
+9. 独立修改源项、参数和边界条件。
+
+## 2.1 问题背景
+
+Poisson方程是椭圆型偏微分方程（elliptic partial differential equation）的基本模型。它可以描述稳态扩散、稳态热传导、静电势和膜的平衡状态。Poisson问题具有清晰的数学结构，适合作为NML入门实例。
+
+本章在单位正方形上求解一个具有解析解的Poisson问题。解析解用于计算离散误差和观察收敛阶。这种构造称为制造解法（method of manufactured solutions, MMS）。
+
+## 2.2 强形式
+
+令计算区域（computational domain）为
+
+$$
+\Omega=(0,1)^2,
+\qquad
+\partial\Omega=\Gamma_D.
+$$ {#eq-2-1}
+
+求未知函数（unknown function）$u:\overline\Omega\rightarrow\mathbb R$，满足
+
+$$
+-\nabla\cdot(k\nabla u)=f
+\quad \text{in }\Omega,
+$$ {#eq-2-2}
+
+$$
+u=0
+\quad \text{on }\Gamma_D.
+$$ {#eq-2-3}
+
+@eq-2-2和@eq-2-3共同构成Poisson问题的强形式。参数$k>0$称为扩散系数（diffusion coefficient）。本章取$k=1$。
+
+### 2.2.1 制造解与源项
+
+选择制造解（manufactured solution）
+
+$$
+u^*(x,y)=x(1-x)y(1-y).
+$$ {#eq-2-4}
+
+该函数在$x=0$、$x=1$、$y=0$和$y=1$上均为零，因此满足齐次Dirichlet边界条件（homogeneous Dirichlet boundary condition）。
+
+计算二阶导数：
+
+$$
+\frac{\partial^2u^*}{\partial x^2}=-2y(1-y),
+\qquad
+\frac{\partial^2u^*}{\partial y^2}=-2x(1-x).
+$$ {#eq-2-5}
+
+由$-\Delta u^*=f$得到
+
+$$
+f(x,y)=2\left[y(1-y)+x(1-x)\right].
+$$ {#eq-2-6}
+
+制造解、源项和边界值构成相互一致的数学数据。
+
+## 2.3 从强形式到弱形式
+
+### 2.3.1 选择函数空间
+
+定义Sobolev空间（Sobolev space）
+
+$$
+H^1(\Omega)=
+\left\{v\in L^2(\Omega):
+\frac{\partial v}{\partial x},
+\frac{\partial v}{\partial y}\in L^2(\Omega)
+\right\}.
+$$ {#eq-2-7}
+
+齐次Dirichlet条件对应空间
+
+$$
+H_0^1(\Omega)=
+\left\{v\in H^1(\Omega):v|_{\partial\Omega}=0\right\}.
+$$ {#eq-2-8}
+
+取试验空间（trial space）和检验空间（test space）
+
+$$
+V=H_0^1(\Omega).
+$$ {#eq-2-9}
+
+未知函数$u$属于试验空间，任意检验函数$v$属于检验空间。
+
+### 2.3.2 乘以检验函数并积分
+
+用$v\in V$乘@eq-2-2，并在$\Omega$上积分：
+
+$$
+\int_\Omega -\nabla\cdot(k\nabla u)\,v\,\mathrm d\Omega
+=
+\int_\Omega fv\,\mathrm d\Omega.
+$$ {#eq-2-10}
+
+### 2.3.3 应用Green公式
+
+Green公式（Green's identity）给出
+
+$$
+\int_\Omega -\nabla\cdot(k\nabla u)\,v\,\mathrm d\Omega
+=
+\int_\Omega k\nabla u\cdot\nabla v\,\mathrm d\Omega
+-
+\int_{\partial\Omega}v\,k\nabla u\cdot\boldsymbol n\,\mathrm d\Gamma,
+$$ {#eq-2-11}
+
+其中$\boldsymbol n$为边界外法向（outward unit normal）。检验函数在$\partial\Omega$上的迹为零，边界积分随之为零。
+
+### 2.3.4 得到弱形式
+
+Poisson问题的弱形式为：求$u\in V$，使任意$v\in V$满足
+
+$$
+a(u,v)=\ell(v),
+$$ {#eq-2-12}
+
+其中双线性型（bilinear form）和线性泛函（linear functional）分别为
+
+$$
+a(u,v)=\int_\Omega k\nabla u\cdot\nabla v\,\mathrm d\Omega,
+$$ {#eq-2-13}
+
+$$
+\ell(v)=\int_\Omega fv\,\mathrm d\Omega.
+$$ {#eq-2-14}
+
+弱形式只包含未知函数的一阶导数。这个特征与$H^1$保形有限元空间（conforming finite element space）相匹配。
+
+## 2.4 有限元离散
+
+### 2.4.1 网格与Q4单元
+
+把单位正方形划分为结构四边形网格（structured quadrilateral mesh）。每个物理单元（physical cell）采用双线性四边形Lagrange单元（bilinear quadrilateral Lagrange element, Q4）。
+
+Q4单元具有四个顶点自由度。参考单元（reference cell）可取
+
+$$
+\widehat\Omega=[-1,1]^2.
+$$ {#eq-2-15}
+
+参考坐标记为$(\xi,\eta)$。四个形函数（shape functions）为
+
+$$
+N_1=\frac14(1-\xi)(1-\eta),
+\qquad
+N_2=\frac14(1+\xi)(1-\eta),
+$$ {#eq-2-16}
+
+$$
+N_3=\frac14(1+\xi)(1+\eta),
+\qquad
+N_4=\frac14(1-\xi)(1+\eta).
+$$ {#eq-2-17}
+
+单元上的离散解写为
+
+$$
+u_h|_{\Omega_e}=\sum_{j=1}^{4}U_j^{(e)}N_j.
+$$ {#eq-2-18}
+
+### 2.4.2 单元矩阵与单元向量
+
+将离散试验函数和检验函数代入@eq-2-13与@eq-2-14，得到单元矩阵（element matrix）
+
+$$
+K_{ij}^{(e)}=
+\int_{\Omega_e}k\nabla N_j\cdot\nabla N_i\,\mathrm d\Omega,
+$$ {#eq-2-19}
+
+以及单元向量（element vector）
+
+$$
+F_i^{(e)}=
+\int_{\Omega_e}fN_i\,\mathrm d\Omega.
+$$ {#eq-2-20}
+
+这里的行索引$i$对应检验函数，列索引$j$对应试验函数。
+
+### 2.4.3 数值积分
+
+本项目采用二维$2\times2$ Gauss积分（Gauss quadrature）。一维积分点为
+
+$$
+\xi_1=-\frac{1}{\sqrt3},
+\qquad
+\xi_2=\frac{1}{\sqrt3},
+$$ {#eq-2-21}
+
+权重均为1。二维规则由一维规则的张量积（tensor product）得到，共有四个积分点。
+
+参考单元到物理单元的几何映射（geometric mapping）产生雅可比矩阵（Jacobian matrix）$J$。物理域积分写为
+
+$$
+\int_{\Omega_e}g(\boldsymbol x)\,\mathrm d\Omega
+\approx
+\sum_{q=1}^{4}
+g(\boldsymbol x_q)|\det J_q|w_q.
+$$ {#eq-2-22}
+
+@eq-2-22里出现三个因子：被积函数$g$、雅可比行列式$|\det J_q|$、求积权重$w_q$。**NML把它们分在两处处理**，这是初学时最容易搞错的地方：
+
+- `vol`提供**坐标系自身的测度因子**：笛卡儿坐标下$d\Omega=dx\,dy$，测度因子为常数1；轴对称坐标下为$r$；球坐标下为$r^2\sin s$。
+- 雅可比行列式与求积权重由**装配侧**统一乘入，与`vol`是两个不同的量。
+
+所以`vol = vol.xy()`对任意网格都是忠实的——它说的是"笛卡儿坐标系下测度因子为1"，不是"假设单元是单位正方形"。反过来，如果在`vol`里再塞进$\det J\cdot w_q$，单元雅可比就会被乘两遍。
+
+推论：**每个弱形式项都要显式乘`vol`**，因为项里不含求积系数。这正是为什么下面写的是`ek * vol * ([u/x; u/x] + ...)`，而不是`ek * ([u/x; u/x] + ...)`。
+
+## 2.5 编写公式
+
+Poisson弱形式对应的NML公式为：
+
+```nml
+formula poisson_manufactured : domain
+  coor(x, y)
+  unknown(u)
+  material(ek = 1.0)
+
+  f ::real = 2.0 * (y * (1.0 - y) + x * (1.0 - x))
+  vol = vol.xy()
+
+  stif = ek * vol * ([u/x; u/x] + [u/y; u/y])
+  load = f * vol * [u]
+end
+```
+
+### 2.5.1 公式头
+
+```text
+formula poisson_manufactured : domain
+```
+
+`formula`声明一个公式资源（formula resource），`poisson_manufactured`是它的逻辑名。`: domain`表示这是**域公式**，在最高维网格实体上积分。
+
+公式种类共有四种：`domain`（域）、`boundary`（边界）、`interface`（界面）、`source`（源）。本书按积分域称"域公式"与"边界公式"，不用"体公式/面公式"——后者在二维里讲不通。
+
+### 2.5.2 坐标声明
+
+```nml
+coor(x, y)
+```
+
+`coor`声明公式使用的坐标变量。表达式`u/x`和`u/y`在当前坐标语境中表示一阶偏导数$\partial u/\partial x$与$\partial u/\partial y$。
+
+这里有一个必须记住的规则：**在公式里，当右操作数是`coor(...)`声明的坐标变量、左操作数是未知量时，`/`一律解读为偏导，不是除法。** 想在公式里写真除法要显式写`frac(u, r)`。这条规则只在`formula`内成立；在`algorithm`和`function`里`/`恒为除法。
+
+### 2.5.3 未知量声明
+
+```nml
+unknown(u)
+```
+
+`unknown`声明本公式求解的未知量。Poisson问题只有一个标量未知量$u$。
+
+未知量就是试验函数承载的场；检验函数不单独声明，它由弱形式配对`[a; b]`的第二个位置隐式承担。这个不对称是NML的记法约定：写`[u/x; u/x]`时，前一个`u/x`取试验函数角色，后一个取检验函数角色。
+
+### 2.5.4 材料声明
+
+```nml
+material(ek = 1.0)
+```
+
+扩散系数$k$是材料性质，写进`material`。与之相对，模型或公式的固定数值参数写进`parameter`——例如网格无关的时间步上限、参考温度。
+
+两者可以由同一个参数文件提供，但语义不同，不能因为来源相同就合并。`material`表示"这个量属于本构或材料"，`parameter`表示"这个量是本模型的固定设置"。默认值的存在是为了让公式可以独立阅读，实际数值由运行时的材料输入覆盖。
+
+### 2.5.5 局部量声明
+
+```nml
+f ::real = 2.0 * (y * (1.0 - y) + x * (1.0 - x))
+```
+
+`::real`给出实数类型标注。源项$f$在每个积分点根据坐标计算。
+
+`vol = vol.xy()`同理是一个局部量，来自函数库`pdelib`：笛卡儿二维的测度因子恒为1。
+
+### 2.5.6 刚度贡献
+
+```nml
+stif = ek * vol * ([u/x; u/x] + [u/y; u/y])
+```
+
+`stif`是**贡献槽**（contribution slot），不是"刚度矩阵"。方括号配对`[a; b]`是弱形式配对，分号左侧取试验角色、右侧取检验角色。展开后得到@eq-2-19。
+
+规范拼写是`stif`，`stiffness`作为兼容别名仍可解析，本书一律写`stif`。
+
+### 2.5.7 载荷贡献
+
+```nml
+load = f * vol * [u]
+```
+
+`load`是载荷贡献槽。单方括号`[u]`是线性项，只有一个操作数，等价于$\int (\cdot)\,w\,\mathrm d\Omega$。它只出现在`load`里——右端项是一次的。展开后得到@eq-2-20。
+
+### 2.5.8 为什么`mass`可以不写
+
+完整的三元组是`mass` / `damp` / `stif` / `load`。本例只写了`stif`和`load`，因为稳态椭圆问题没有时间导数项。
+
+`damp`只在有阻尼的一阶动态项时出现。`mass`对瞬态问题是必需的，稳态下不进方程。缺哪个槽就按"该槽无贡献"处理，不要靠后端猜测。
+
+## 2.6 编写计算模型
+
+完整模型为：
+
+```nml
+model poisson_unit_square
+  coor = xy
+  elem = q4
+  quad = g2
+
+  field
+    #a ell
+      poisson_manufactured
+    end
+  end
+
+  workflow
+    solve_poisson(#a)
+  end
+end
+```
+
+### 2.6.1 坐标系、单元与积分规则
+
+```nml
+coor = xy
+elem = q4
+quad = g2
+```
+
+`xy`选择二维笛卡儿坐标系。`q4`选择四节点双线性四边形单元。`g2`选择每方向2点高斯积分。
+
+这三项**都会改变离散结果本身**，后端不得自行选择或替换。
+
+`elem`与`quad`必须分开写，只写逻辑名，不写资源定义——单元和求积规则是离散资源，建模者只做选择。把积分规则并进单元名（形如`elem = q4g2`）是迁移期遗留写法，v0.5 要求拆开。
+
+省略`quad`时用单元`q4`的默认规则。多数模板显式写`quad = g2`，是建模者主动选择内部求积点，不是默认值。
+
+### 2.6.2 本质边界条件的处理
+
+齐次Dirichlet条件涉及两件事：**边界集合**与**处理方式**。
+
+边界集合不是模型的一部分，它由`bc`逻辑域在运行时读入。同一个`model`换一套网格和边界集合就是另一个算例——NML描述的是方程与离散，不是算例数据。
+
+处理方式由`model`的`essential`属性声明：`essential = eliminate`表示通过约束消元（constraint elimination）施加Dirichlet条件，齐次边界值下约束自由度取零。
+
+`essential`是规范声明的model属性，但当前工具链对它的解析尚未落地——写进源程序会解析失败，所以本章示例里没有这一行。第2.9节检查边界值时，仍按"约束自由度取零"的预期进行。
+
+### 2.6.3 计算场声明与公式绑定
+
+```nml
+#a ell
+  poisson_manufactured
+end
+```
+
+`#a`是**计算场**（computational field）引用，`ell`是这个计算场采用的算法，块内的`poisson_manufactured`是装配进这个计算场的公式。这段是`field`块内的条目片段，外层还有`model`与`field`（§8.2）。
+
+计算场是NML里唯一的一等求解对象：一个计算场 = 一组未知量 + 一个算法 + 若干公式贡献。这里的`#a`只有一个未知量$u$，用`ell`（椭圆型稳态求解算法）。
+
+`#`是场引用的硬约束：场引用永远带`#`，而`#`后面永远是计算场名，不是未知量名也不是变量名。一个计算场里可以挂多个公式——域公式与边界公式装配进**同一个**代数系统。
+
+### 2.6.4 执行流程
+
+```text
+workflow
+  solve_poisson(#a)
+end
+```
+
+model 内的`workflow`块安排本模型的求解顺序。这里调用一个独立的工作流资源：
+
+```nml
+workflow solve_poisson(#a)
+  start(#a)
+  solve(#a)
+  write(result)
+end
+```
+
+`start(#a)`初始化计算场的运行状态，`solve(#a)`执行一次求解，`write(result)`输出结果。稳态问题只需要这三步。
+
+`write(result)`的`result`是**逻辑域**（logical domain）名——它表示"数据属于哪一类"，不是文件名、不是格式、也不是存储位置。映射到什么文件由后端专用规范决定。
+
+## 2.7 源程序到离散系统
+
+编译器按以下顺序处理本项目。
+
+1. 解析`model`与`formula`资源。
+2. 按查找键解析`q4`与`g2`资源。
+3. 检查$u$、`ek`、`f`、$x$和$y$的作用域。
+4. 检查标量类型与表达式形状。
+5. 将`[u/x; u/x]`展开为基函数导数的试验—检验配对。
+6. 在四个Gauss点计算单元矩阵和单元向量。
+7. 将局部贡献装配到全局矩阵与全局向量。
+8. 施加齐次Dirichlet约束。
+9. 求解对称正定线性系统。
+10. 保存场数据并计算误差。
+
+离散系统满足
+
+$$
+K\boldsymbol U=\boldsymbol F.
+$$ {#eq-2-23}
+
+当$k>0$且Dirichlet边界具有正测度时，离散矩阵在自由自由度子空间上具有对称正定结构（symmetric positive-definite structure）。
+
+第2步值得多说一句：单元与求积规则的解析发生在**资源加载期**，而且一次定死——积分点个数、材料历史份数都在这个阶段唯一化，远早于下译与编译。校验者是资源层，不是某个后端的编译器：编译失败拿不到NML源位置，而秩亏损之类的错误生成的Fortran完全合法、只是静默算错。
+
+## 2.8 误差与收敛
+
+### 2.8.1 $L^2$误差
+
+$$
+e_{L^2}=\|u_h-u^*\|_{L^2(\Omega)}
+=
+\left(
+\int_\Omega (u_h-u^*)^2\,\mathrm d\Omega
+\right)^{1/2}.
+$$ {#eq-2-24}
+
+### 2.8.2 $H^1$半范误差
+
+$$
+e_{H^1}=|u_h-u^*|_{H^1(\Omega)}
+=
+\left(
+\int_\Omega
+|\nabla(u_h-u^*)|^2\,\mathrm d\Omega
+\right)^{1/2}.
+$$ {#eq-2-25}
+
+### 2.8.3 观测收敛阶
+
+若网格尺寸从$h$减小到$h/2$，观测收敛阶为
+
+$$
+p=\frac{\log(e_h/e_{h/2})}{\log 2}.
+$$ {#eq-2-26}
+
+本项目的参考结果为：
+
+| 每方向单元数 | $L^2$误差 | $H^1$半范误差 | $L^2$观测阶 | $H^1$观测阶 |
+|---:|---:|---:|---:|---:|
+| 4 | $2.38878687\times10^{-3}$ | $3.76132446\times10^{-2}$ | — | — |
+| 16 | $1.48097163\times10^{-4}$ | $9.32235818\times10^{-3}$ | 2.0025 | 1.0025 |
+| 64 | $9.25093436\times10^{-6}$ | $2.32932196\times10^{-3}$ | 2.0002 | 1.0002 |
+
+Q4单元对该光滑解呈现$L^2$误差二阶收敛和$H^1$半范误差一阶收敛。
+
+## 2.9 如何检查计算结果
+
+### 2.9.1 检查边界值
+
+检查所有Dirichlet边界节点的数值解。齐次边界上的值应满足设定容差。
+
+### 2.9.2 检查对称性
+
+可用
+
+$$
+\delta_{\mathrm{sym}}=
+\frac{\|K-K^{\mathsf T}\|}{\max(\|K\|,\varepsilon)}
+$$ {#eq-2-27}
+
+衡量矩阵对称性。$\delta_{\mathrm{sym}}$应接近浮点舍入水平。
+
+### 2.9.3 检查能量恒等式
+
+离散解满足
+
+$$
+\boldsymbol U^{\mathsf T}K\boldsymbol U
+=
+\boldsymbol U^{\mathsf T}\boldsymbol F.
+$$ {#eq-2-28}
+
+该恒等式对应离散弱形式取检验函数$v_h=u_h$。
+
+### 2.9.4 检查误差趋势
+
+连续细化网格并记录误差。误差应随网格尺寸减小，观测阶应逐步接近理论阶。
+
+## 2.10 常见错误与排查（Common Errors and Troubleshooting）
+
+| 现象 | 常见原因 | 检查方法 |
+|---|---|---|
+| 解的符号相反 | 强形式与源项符号组合不一致 | 重新计算$-\Delta u^*$ |
+| 边界值偏离零 | 边界集合或约束策略设置有误 | 检查$\Gamma_D$和`essential` |
+| 矩阵不对称 | 试验—检验位置或装配索引顺序有误 | 检查`[a; b]`的左右顺序 |
+| 误差随细化保持不变 | 源项、解析解或网格尺度记录有误 | 在积分点核对$f$和$u^*$ |
+| 收敛阶低于预期 | 积分规则、边界近似或解正则性影响 | 检查积分精度与几何表示 |
+| 结果整体差一个常数倍 | `vol`被漏乘，或被重复乘 | 确认每个弱形式项恰好乘一次`vol` |
+| 单元或积分规则找不到 | 资源名写法或查找键不匹配 | 只写逻辑名`q4` / `g2`，不写路径 |
+
+## 2.11 扩展练习（Extended Exercises）
+
+1. 取$k=2$，写出新的强形式、弱形式和`material`声明。
+2. 取$u^*=\sin(\pi x)\sin(\pi y)$，推导源项$f$。
+3. 在$x=1$边界施加非零Neumann条件，写出边界公式并指出它落在哪个贡献槽。
+4. 将`elem = q4`替换为二次四边形单元，预测误差收敛阶并说明`quad`要怎么改。
+5. 将积分规则改为更高阶Gauss规则，比较数值误差与计算量。
+6. 编写一个独立`function`资源计算制造解和它的梯度，注意形参必须写`::type`。
+7. 把扩散系数改为$k(x,y)=1+x+y$，推导相应源项并改写公式。
+8. 在两个材料分区中设置分片常数$k$，说明界面上的温度连续与通量连续条件。
+9. 把本章的稳态模型改成瞬态：加上`mass`槽，说明`workflow`需要增加什么。
+
+## 2.12 本章小结（Chapter Summary）
+
+本章完成了第一个NML项目。Poisson问题从强形式出发，通过检验函数、积分和Green公式得到弱形式。Q4有限元和Gauss积分把弱形式转换为单元矩阵与单元向量。`formula`表达坐标、未知量、材料参数和`stif`/`load`贡献，`model`绑定计算场、单元、积分规则和求解顺序。`vol`只提供坐标系测度因子，雅可比与求积系数由装配侧乘入，因此每个弱形式项都要显式乘`vol`且只能乘一次。制造解法提供解析参照，$L^2$误差、$H^1$半范误差、矩阵对称性和能量恒等式共同帮助读者理解数值结果。

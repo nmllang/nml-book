@@ -1,0 +1,419 @@
+# 第五章 NML设计原则（Design Principles）与四层体系（Four-Layer Architecture） {#sec-ch5}
+
+## 本章学习目标（Learning Objectives）
+
+完成本章后，读者能够：
+
+1. 说明NML面向数值偏微分方程（numerical partial differential equation, numerical PDE）建模的基本目标；
+2. 解释数学语义（mathematical semantics）、计算模型（computational model）、数值算法（numerical algorithm）和执行流程（workflow）的分层关系；
+3. 说明`formula`、`model`、`algorithm`和`workflow`各自承载的内容；
+4. 识别函数、单元、积分规则和标准库等横向资源；
+5. 使用依赖图（dependency graph）描述单场与多物理场项目；
+6. 从Poisson项目识别NML源程序的完整信息流；
+7. 为一个新的PDE问题选择合适的资源分层。
+
+## 5.1 数值PDE建模语言的任务
+
+数值PDE求解包含数学建模、离散化、代数求解、执行控制和结果解释。NML把这些活动组织为具有明确语义的源程序，使数学对象能够沿编译路径进入可执行求解器。
+
+一个NML项目需要回答四类问题：
+
+1. **求解什么数学公式。** 未知量、端口输入、材料参数、模型参数、积分域和贡献槽需要明确表达。
+2. **使用什么计算模型。** 计算场、单元、积分规则、边界条件和计算场依赖需要形成一个闭合项目。
+3. **采用什么数值算法。** 装配、约束、线性求解、非线性迭代、时间离散和状态更新需要具有确定步骤。
+4. **按照什么顺序执行。** 初始化、求解、时间循环、耦合循环、输入输出和结果保存需要形成可读流程。
+
+NML以四层体系分别承载这四类问题。
+
+## 5.2 八项设计原则
+
+### 5.2.1 数学语义显式化（Explicit Mathematical Semantics）
+
+源程序直接声明未知量（`unknown`）、端口输入（`#port(...)`）、材料参数（`material`）、模型参数（`parameter`）、积分域（integration domain）和贡献槽（contribution slot）。数学对象在源程序、抽象语法树（abstract syntax tree, AST）和NML中间表示（NML intermediate representation, N-IR）中保持可追踪对应。
+
+例如，Poisson问题的双线性型
+
+$$
+a(u,v)=\int_\Omega k\nabla u\cdot\nabla v\,\mathrm d\Omega
+$$ {#eq-5-1}
+
+在NML中写为：
+
+```nml
+formula poisson : domain
+  coor(x, y)
+  unknown(u)
+  material(ek = 1.0)
+
+  vol = vol.xy()
+  stif = ek * vol * ([u/x; u/x] + [u/y; u/y])
+end
+```
+
+`stif`是刚度贡献槽（stiffness contribution slot），`vol`是积分测度因子（integration measure factor），`[a;b]`提供试验—检验配对（trial–test pairing）。
+
+这里有三点容易写错，值得先记住：
+
+- **`vol`不是内建量，要自己声明。** `vol = vol.xy()` 调用标准库函数取当前坐标系的测度因子：笛卡尔`xy`下为`1`，轴对称`rz`下为`r`，球坐标下为`r²sin s`。雅可比行列式与求积权重**不在**`vol`里，由装配侧乘入。
+- **每个弱形式项都要显式乘`vol`，且只能乘一次。** 漏乘等于把积分测度当成1；乘两次会得到错误量级。
+- **贡献槽只有四个**：`mass`、`damp`、`stif`、`load`。没有`residual`槽，也没有`jacobian`槽——非线性问题靠`sample`让系数依赖场值，见§7.9。
+
+### 5.2.2 关注点分离（Separation of Concerns）
+
+数学公式、计算场组织、数值算法和执行顺序分别进入不同资源。每一层拥有清晰职责：
+
+| 层次 | 核心问题 | 主要对象 |
+|---|---|---|
+| `formula` | 局部数学贡献如何表达 | 坐标、未知量、端口、材料与模型参数、积分贡献 |
+| `model` | 一个计算问题如何组织 | 计算场、离散资源、边界、端口映射、依赖图 |
+| `algorithm` | 离散系统如何形成和更新 | 预计算、方程、求解、状态更新 |
+| `workflow` | 整个项目如何运行 | 初始化、循环、调度、输入输出 |
+
+这种分层支持同一`formula`组合不同单元与算法，也支持同一算法服务多个具有相同代数结构的问题。
+
+### 5.2.3 依赖关系显式化（Explicit Dependencies）
+
+多物理场项目中的数据流使用计算场端口表达。本公式要求解的量写入`unknown`，从其他计算场读进来的量声明为端口`#port(...)`，`model`负责建立端口与具体计算场之间的映射。
+
+热—力单向耦合可以表示为
+
+$$
+\#thermal
+\longrightarrow
+\#mechanical,
+$$ {#eq-5-2}
+
+其中温度计算场先求解，力学公式通过端口读取温度结果。
+
+端口与`unknown`的区分是硬性的：一个量要么是"本公式求解的"，要么是"别人给的"，不存在中间状态。这条区分决定了后端能否正确建立依赖边。
+
+### 5.2.4 类型与形状可检查（Checkable Types and Shapes）
+
+NML区分整数（`int`）、实数（`real`）、布尔值（`bool`）、字符串（`string`）、复数（`cplx`）和张量（`ten(rank)`）。静态语义分析（static semantic analysis）检查表达式类型、张量秩（tensor rank）、形状（shape）和运算相容性。
+
+类型与形状信息帮助编译器在代码生成前发现标量—向量混用、矩阵乘法维数不匹配和端口类型不一致等问题。
+
+复数的类型名是`cplx`，构造器是`|a; b|`——**没有**`complex(...)`这类工厂调用。张量类型写作`ten(rank)`，构造器是`ten(...)`——**没有**`matrix(...)`或`tensor(...)`。
+
+### 5.2.5 可组合性（Composability）
+
+资源通过具名引用组合。一个计算项目可以复用标准库中的单元、积分规则、材料函数和求解算法。资源接口包含名称、参数、类型、形状和语义角色。
+
+组合关系可以写为
+
+$$
+\text{Project}
+=
+\text{Model}
++\text{Formulas}
++\text{Algorithms}
++\text{Resources}
++\text{Workflow}.
+$$ {#eq-5-3}
+
+### 5.2.6 确定性下译（Deterministic Lowering）
+
+同一源程序、同一资源集合和同一编译配置产生确定的N-IR结构。名称解析、类型推导、公式展开、局部索引排序和后端布局均采用稳定规则。
+
+确定性下译使读者能够逐步理解：一段NML代码如何形成局部矩阵，局部矩阵如何装配成全局系统，全局系统如何进入求解器。
+
+### 5.2.7 可扩展性（Extensibility）
+
+NML通过标准库（standard library）和后端接口（backend interface）组织可复用能力与实现适配。
+
+核心语言负责名称、类型、资源和控制结构。有限元空间、参考单元、积分和迹构成离散层。后端负责数据布局、循环生成、运行时接口和原生代码映射。
+
+`element`与`quadrature`两类按逻辑名引用，不属于核心语言的四类领域资源，也不属于通用程序单位`function`。这是"核心 / 离散"的边界，不是"主要 / 次要"的区分——换一套离散方法时，被替换掉的正是这两类资源。
+
+### 5.2.8 规范拼写与别名（Canonical Spelling and Aliases）
+
+NML为每个缩写型关键字规定唯一**规范拼写**（canonical spelling），同时接受完整词形作为别名。例如：
+
+| 规范拼写 | 接受的别名 | 含义 |
+|---|---|---|
+| `stif` | `stiffness` | 刚度贡献槽 |
+| `damp` | `damping` | 阻尼贡献槽 |
+| `elem` | `element` | model 的单元选择属性 |
+| `quad` | `quadrature` | model 的积分规则选择属性 |
+
+两种写法语义完全等价，编译器无差别接受。**本书此后一律使用规范拼写**——理由不是"缩写更短"，而是规范拼写是工具链输出、诊断信息、标准库语料和跨文档引用共同使用的唯一形式；读别人的项目时你会不断遇到它，而在自己的代码里混用两种写法会让全文检索失效。
+
+声明类关键字没有缩写别名：`formula`不写`form`，`unknown`不写`unknowns`，`coor`不写`coordinates`，`parameter`不写`parameters`。这类"完整词形"本身就是规范形式。
+
+## 5.3 四层体系总览
+
+### 5.3.1 第一层：`formula`
+
+`formula`称为公式定义（formula definition）。它描述一个局部数学公式，包括：
+
+- 局部坐标（`coor`）；
+- 本公式求解的未知量（`unknown`）；
+- 从其他计算场读入的端口（`#port(...)`）；
+- 材料参数（`material`）与模型参数（`parameter`）；
+- 运行时量（`runtime`）与场采样（`sample`）；
+- 局部变量与局部数组（`array`）；
+- 积分规则覆盖（`quad`）与单元覆盖（`elem(q1 -> p)`）；
+- 四类贡献槽：`mass`、`damp`、`stif`、`load`；
+- 投影（`proj`）；
+- 控制流（`if` / `for` / `while` / `repeat` / `match`）；
+- 材料历史通道（`read(mhs, ...)` / `write(mhs, ...)`）。
+
+一个`formula`面向局部积分环境。编译器随后把它展开为单元核（element kernel）或边界核（boundary kernel）。
+
+按积分域划分，公式分为**域公式**（`formula ... : domain`，默认）与**边界公式**（`formula ... : boundary`）。边界公式积分域比父单元低一维，它的`coor`声明边界**自身**的参数坐标——三维体的边界面是二维的，所以三维问题的边界公式写`coor(x, y)`。这是边界公式最容易写错的地方。
+
+### 5.3.2 第二层：`model`
+
+`model`称为计算模型。它组织：
+
+- 计算场身份（field identity），即`#name`；
+- 计算场采用的算法资源；
+- 公式调用与端口映射；
+- 单元与积分规则（`elem` / `quad`）；
+- 坐标系（`coor`）；
+- 单场或多场依赖图；
+- 可选的内嵌执行流程。
+
+`model`把局部公式放入完整计算问题。
+
+### 5.3.3 第三层：`algorithm`
+
+`algorithm`称为数值算法。它定义：
+
+- 算法属性（`lumped`、`domain`）；
+- 初始状态（`initial`）；
+- 与迭代无关的预计算（`precompute`）；
+- 离散方程与装配对象（`equation`）；
+- 求解器调用与解更新（`solution`）；
+- 持久状态读写（`read(unod, ...)` / `write(unod, ...)`）。
+
+`algorithm`把离散公式转换为可求解代数步骤。
+
+`algorithm`里**不能**出现`start(...)`或`solve(...)`——调度在算法层是禁区，那是`workflow`的职责。这条边界是硬性的。
+
+### 5.3.4 第四层：`workflow`
+
+`workflow`称为执行流程。它负责：
+
+- 计算场初始化（`start`）；
+- 求解调用（`solve`）；
+- 时间循环；
+- 非线性循环；
+- 多场调度；
+- 运行时值临时覆盖；
+- 输入输出（`read` / `write`）；
+- 日志（`log`）。
+
+`workflow`把多个算法步骤组织为完整运行过程。
+
+注意语句的允许位置：`formula`体内**不允许**I/O与`start` / `solve`；`algorithm`体内不允许`start` / `solve`；只有`workflow`与`model`的内嵌workflow块能写调度原语。完整允许表见§9.2。
+
+## 5.4 横向资源
+
+四层体系由多类横向资源支持。
+
+| 资源 | English term | 作用 | 归属 |
+|---|---|---|---|
+| `function` | function resource | 封装带类型的可复用计算 | 核心语言（通用程序单位，非领域资源） |
+| `element` | element resource | 定义参考单元、节点、形函数和自由度 | 离散层 |
+| `quadrature` | quadrature resource | 定义积分点和积分权重 | 离散层 |
+| 标准库 | standard library | 提供数学函数、张量运算、算法和通用资源 | 随发行版提供 |
+| 专用规范 | profile | 定义实现契约与后端语义义务 | 文档集第二层 |
+| 后端 | backend | 生成C、Fortran或其他目标代码 | 实现契约与后端规范 |
+| 运行时 | runtime | 管理网格、自由度、装配、求解和输入输出 | 后端实现 |
+: 横向资源 {#tbl-5-4}
+
+横向资源具有规范名称（canonical name）、类型签名（type signature）和适用范围（applicability）。
+
+资源查找键（六类资源的`logical_name`与坐标签名）是**大小写不敏感**的，匹配前统一ASCII小写归一；而标识符（局部量、未知量、坐标变量、参数名）是**大小写敏感**的，`T`与`t`是两个不同的量。完整分层规则见§4.6。
+
+## 5.5 四层之间的数据流
+
+### 5.5.1 单场问题
+
+Poisson项目的数据流为
+
+$$
+\texttt{formula}
+\rightarrow
+\texttt{model field}
+\rightarrow
+\texttt{algorithm}
+\rightarrow
+\texttt{workflow}
+\rightarrow
+\text{result}.
+$$ {#eq-5-4}
+
+源程序示例如下：
+
+```nml
+formula poisson : domain
+  coor(x, y)
+  unknown(u)
+  material(ek = 1.0)
+  parameter(f = 0.0)
+
+  vol = vol.xy()
+  stif = ek * vol * ([u/x; u/x] + [u/y; u/y])
+  load = f * vol * [u]
+end
+
+model poisson_case
+  coor = xy
+  elem = q4
+  quad = g2
+
+  field
+    #a ell
+      poisson
+    end
+  end
+
+  workflow
+    start(#a)
+    solve(#a)
+    write(result)
+  end
+end
+```
+
+这里的`formula`提供局部矩阵和局部向量，`model`选择离散资源并把公式挂到计算场`#a`上，`ell`算法形成并求解线性系统，内嵌`workflow`发起求解和结果输出。
+
+`elem = q4`与`quad = g2`必须**分开写**。写成`elem = q4g2`是非法写法——单元类型与积分规则是两个独立的选择，把它们压进一个名字会让覆盖关系无法表达。
+
+### 5.5.2 单向多物理场问题
+
+热—力单向耦合中，温度计算场作为力学公式的端口输入：
+
+```nml
+formula thermoelastic(#thermal(tn)) : domain
+  coor(x, y)
+  unknown(ux, uy)
+  material(ee = 2.1e11, nu = 0.30, alpha = 1.2e-5, t_ref = 293.15)
+
+  dtn = tn - t_ref
+  // 力学弱形式贡献
+end
+```
+
+端口名是**场引用，必须带`#`**；端口提供的分量名（`tn`）**不带**`#`——分量在公式体内就是普通局部符号，与`unknown`声明的量没有区别。
+
+```nml
+model thermoelastic_case
+  coor = xy
+  elem = q4
+  quad = g2
+
+  field
+    #a ell
+      heat_conduction
+    end
+
+    #b str
+      thermoelastic(#thermal = #a)
+    end
+  end
+
+  workflow
+    start(#a)
+    start(#b)
+    solve(#a)
+    solve(#b)
+    write(result)
+  end
+end
+```
+
+具名调用时**键与值都带`#`**：`#thermal = #a`。不带`#`的键（`thermal = #a`）是非法写法——理由是同一个名字在语言中只有一种写法，如果键位可以省`#`，读者就无法从字面区分"端口名"与"某个普通具名参数"。
+
+依赖图为有向无环图（directed acyclic graph, DAG）。执行顺序沿依赖方向展开。
+
+### 5.5.3 双向耦合问题
+
+双向分区耦合（two-way partitioned coupling）包含循环依赖。`model`声明双方端口，`workflow`把循环依赖转换为显式耦合迭代：
+
+$$
+\#thermal^{(m)}
+\rightarrow
+\#mechanical^{(m+1)}
+\rightarrow
+\#thermal^{(m+1)}.
+$$ {#eq-5-5}
+
+这里$m$为耦合迭代索引（coupling-iteration index）。松弛（relaxation）与收敛判据（convergence criterion）在`workflow`或专用耦合算法中定义。
+
+## 5.6 源程序到N-IR的分层保持
+
+编译器为四层资源建立对应的中间结构：
+
+| 源程序资源 | N-IR视图 | 主要内容 |
+|---|---|---|
+| `formula` | 数学图（mathematical graph） | 变量、算子、积分域、试验—检验角色 |
+| `model` | 模型图（model graph） | 计算场、资源、端口和依赖边 |
+| `algorithm` | 算法图（algorithm graph） | 阶段、装配、求解和状态边 |
+| `workflow` | 执行图（execution graph） | 调用、循环、条件和输入输出 |
+
+分层信息在N-IR中保持清晰，使后端可以分别处理局部数学核、全局运行时和执行控制。
+
+依赖边有两类，分别记录、合并后才用于调度拓扑排序：公式调用形成的**输入边**（`FormulaInputEdge`）与算法跨场状态读写形成的**状态边**（`AlgorithmStateEdge`）。
+
+## 5.7 资源归属的判断方法
+
+面对一个新需求，可以用下表选择资源位置。
+
+| 需求 | 放置位置 | 理由 |
+|---|---|---|
+| 增加一个域积分项 | `formula` | 属于局部数学公式 |
+| 选择Q4或Q8单元 | `model` 的 `elem` | 属于离散资源选择 |
+| 更换线性求解器 | `algorithm` | 属于代数求解方法 |
+| 增加时间循环 | `workflow` | 属于执行顺序 |
+| 读取另一个计算场 | `formula`端口＋`model`映射 | 同时涉及局部输入和计算场来源 |
+| 定义材料本构函数 | `function` | 属于可复用局部计算 |
+| 定义新形函数族 | `element` | 属于离散资源 |
+| 定义新Gauss规则 | `quadrature` | 属于积分规则资源（专用规范） |
+| 记录每积分点的历史量 | `formula`的`mhs`通道 | 份数由积分点个数决定，属离散粒度 |
+| 记录跨时间步的算法级标量 | `algorithm`的`name::state` | 与积分点无关，不进`mhs` |
+
+最后两行的区分常被混淆：`mhs`是**每个积分点一份**的材料历史，份数等于生效积分规则的点数；`name::state`是算法级的具名持久标量，与时间步相关而与积分点无关。把后者写进`mhs`会得到按积分点复制的冗余存储。
+
+## 5.8 常见错误与排查（Common Errors and Troubleshooting）
+
+| 现象 | 原因 | 调整方法 |
+|---|---|---|
+| `formula`中出现全局时间循环 | 数学层与执行层混合 | 将时间循环移入`workflow` |
+| `workflow`直接书写积分表达式 | 执行流程缺少局部积分环境 | 将积分项写入`formula` |
+| 外部温度写入`unknown` | 本公式求解量与外部输入混用 | 把温度声明为端口`#thermal(tn)`并在`model`中映射 |
+| 材料常数写入端口 | 外部计算场与给定参数混用 | 把常数写入`material` |
+| `formula poisson : cell`解析失败 | `cell`不是公式种类 | 使用`formula poisson : domain` |
+| 忘记写`vol`或写了两次 | 积分测度因子未显式化 | 每项恰好乘一次`vol` |
+| `stif`写成`residual`槽 | 贡献槽只有四个 | 非线性改用`sample`让系数依赖场值 |
+| `elem = q4g2`解析失败 | 单元与积分规则压进一个名字 | 拆成`elem = q4`＋`quad = g2` |
+| 多场循环依赖没有执行策略 | 依赖图缺少迭代展开 | 在`workflow`中声明耦合顺序和收敛条件 |
+| 同名资源解析到多个候选 | 短名称存在歧义 | 使用规范限定名 |
+
+## 5.9 练习与项目（Exercises and Projects）
+
+1. 将Poisson项目中的每一行分别归入`formula`、`model`、`algorithm`或`workflow`职责。
+2. 为瞬态热传导列出四层资源需要表达的内容。
+3. 为线弹性静力问题画出从`formula`到结果文件的数据流。
+4. 为热—力单向耦合画出计算场依赖图，并标明`unknown`与端口。
+5. 把双向流固耦合的循环依赖展开为三次固定点迭代。
+6. 说明函数资源、有限元单元和积分规则资源为何属于横向资源，并指出其中哪两类不在核心语言内。
+7. 选择一个PDE问题，按照@tbl-5-4建立资源归属清单。
+8. 比较整体耦合（monolithic coupling）与分区耦合（partitioned coupling）在`model`、`algorithm`和`workflow`中的表达差异。
+9. 说明`mhs`通道与`name::state`各自的适用范围，并各举一个只能用其中之一的例子。
+
+## 5.10 学习检查表（Learning Checklist）
+
+- [ ] 我能说明NML四层对象各自解决的问题。
+- [ ] 我能把数学公式、计算模型、数值算法和执行顺序放入对应层次。
+- [ ] 我能说明标准库与离散化资源的横向作用。
+- [ ] 我能画出单场与多场问题的层间数据流。
+- [ ] 我能根据需求选择`formula`、`model`、`algorithm`、`workflow`或资源系统。
+- [ ] 我能说明贡献槽只有四个，以及非线性问题如何绕过`residual`槽。
+- [ ] 我能说明N-IR如何保持四层语义结构。
+
+## 5.11 本章小结（Chapter Summary）
+
+NML把数值PDE项目组织为公式定义、计算模型、数值算法和执行流程四个层次。`formula`承载局部数学贡献，`model`组织计算场与离散资源，`algorithm`形成并更新代数系统，`workflow`安排完整执行顺序。函数属于核心语言；单元、积分规则作为离散资源按逻辑名引用；标准库、后端和运行时提供横向支持。显式数学语义、关注点分离、依赖关系、类型与形状、可组合性、确定性下译、可扩展性和规范拼写共同构成NML的设计基础。

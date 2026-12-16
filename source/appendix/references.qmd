@@ -1,0 +1,22 @@
+# 参考文献与延伸阅读（References and Further Reading）
+
+## NML语言资料（NML Language Resources）
+
+1. *NML教学版中英术语与语言词汇规范*, v1.0.
+2. *NML EBNF v0.5.0 Teaching Draft*.
+
+## 偏微分方程与有限元（PDEs and Finite Elements）
+
+3. Evans, L. C. *Partial Differential Equations*. 2nd ed. American Mathematical Society, 2010.
+4. Brenner, S. C., and Scott, L. R. *The Mathematical Theory of Finite Element Methods*. 3rd ed. Springer, 2008.
+5. Ciarlet, P. G. *The Finite Element Method for Elliptic Problems*. North-Holland, 1978.
+6. Ern, A., and Guermond, J.-L. *Theory and Practice of Finite Elements*. Springer, 2004.
+7. Boffi, D., Brezzi, F., and Fortin, M. *Mixed Finite Element Methods and Applications*. Springer, 2013.
+8. Hughes, T. J. R. *The Finite Element Method: Linear Static and Dynamic Finite Element Analysis*. Prentice-Hall, 1987.
+9. Nédélec, J.-C. “Mixed Finite Elements in $\mathbb R^3$.” *Numerische Mathematik*, 35, 1980, 315–341.
+
+## 数值算法与计算实现（Numerical Algorithms and Computing）
+
+10. Saad, Y. *Iterative Methods for Sparse Linear Systems*. 2nd ed. SIAM, 2003.
+11. Hairer, E., and Wanner, G. *Solving Ordinary Differential Equations II*. 2nd ed. Springer, 1996.
+12. IEEE. *IEEE Standard for Floating-Point Arithmetic*. IEEE 754-2019, 2019.

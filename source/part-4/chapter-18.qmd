@@ -1,0 +1,1545 @@
+# 第十八章 线弹性（Linear Elasticity）、动力学（Dynamics）与材料状态（Material State） {#sec-ch18}
+
+## 本章学习目标（Learning Objectives）
+
+完成本章后，读者能够：
+
+1. 从位移场建立小应变运动学；
+2. 写出静力平衡方程、位移边界和力边界；
+3. 说明各向同性线弹性本构关系；
+4. 区分平面应力与平面应变；
+5. 从虚功原理推导线弹性弱形式；
+6. 建立向量有限元空间、应变—位移矩阵和单元刚度矩阵；
+7. 解释刚体运动、零模态、充分约束与 Korn 不等式；
+8. 使用 patch test、位移误差、能量误差和反力平衡阅读静力结果；
+9. 建立结构动力学半离散系统；
+10. 推导 Newmark 时间积分与有效刚度矩阵；
+11. 说明材料状态（material state）的试算、提交与恢复语义；
+12. 使用 NML 表达位移未知场、材料性质输入、静力算法、动力学算法与 `mhs` 材料历史通道。
+
+## 18.1 结构力学问题的基本对象
+
+设 $\Omega\subset\mathbb R^d$ 为参考构形，$\boldsymbol u:\Omega\to\mathbb R^d$ 为位移场（displacement field）。小变形结构问题由以下对象组成：
+
+- 几何区域与 mesh；
+- 位移、速度和加速度；
+- 应变与应力；
+- 材料参数与材料状态（material state）；
+- 体力、表面力与位移边界；
+- 静力、动力或非线性算法；
+- 位移、应力、反力、能量与状态输出。
+
+应用身份可以表示为
+
+$$
+\mathcal M_s
+=
+(\Omega,\boldsymbol u,\boldsymbol\varepsilon,
+\boldsymbol\sigma,\mathbb C,
+\boldsymbol b,\bar{\boldsymbol t},
+\Gamma_D,\Gamma_N,\mathcal A).
+$$ {#eq-18-1}
+
+## 18.2 小应变运动学
+
+位移映射为
+
+$$
+\boldsymbol x
+=
+\boldsymbol X+\boldsymbol u(\boldsymbol X).
+$$ {#eq-18-2}
+
+小应变张量（infinitesimal strain tensor）定义为
+
+$$
+\boldsymbol\varepsilon(\boldsymbol u)
+=
+\frac12
+\left(
+\nabla\boldsymbol u+
+\nabla\boldsymbol u^{\mathsf T}
+\right).
+$$ {#eq-18-3}
+
+它是位移梯度的对称部分。反对称部分
+
+$$
+\boldsymbol\omega(\boldsymbol u)
+=
+\frac12
+\left(
+\nabla\boldsymbol u-
+\nabla\boldsymbol u^{\mathsf T}
+\right)
+$$ {#eq-18-4}
+
+描述小转动。
+
+二维位移 $\boldsymbol u=(u_x,u_y)^{\mathsf T}$ 的工程应变向量（engineering strain vector）为
+
+$$
+\boldsymbol\varepsilon_v
+=
+\begin{bmatrix}
+\varepsilon_{xx}\\
+\varepsilon_{yy}\\
+\gamma_{xy}
+\end{bmatrix}
+=
+\begin{bmatrix}
+\partial_xu_x\\
+\partial_yu_y\\
+\partial_yu_x+\partial_xu_y
+\end{bmatrix}.
+$$ {#eq-18-5}
+
+这里 $\gamma_{xy}=2\varepsilon_{xy}$。采用 Voigt 记号时，本构矩阵与剪切分量约定需要保持一致。
+
+## 18.3 刚体运动
+
+二维刚体运动（rigid-body motion）可以写为
+
+$$
+\boldsymbol u_r(\boldsymbol x)
+=
+\begin{bmatrix}c_x\\c_y\end{bmatrix}
++\theta
+\begin{bmatrix}-y\\x\end{bmatrix}.
+$$ {#eq-18-6}
+
+其小应变满足
+
+$$
+\boldsymbol\varepsilon(\boldsymbol u_r)=\boldsymbol 0.
+$$ {#eq-18-7}
+
+三维自由体具有三个平移和三个转动，共六个刚体模态。二维自由体具有两个平移和一个面内转动，共三个刚体模态。
+
+刚体运动为理解约束充分性、刚度零空间和结构模态提供基础。
+
+## 18.4 静力平衡与边界条件
+
+Cauchy 应力张量（Cauchy stress tensor）记为 $\boldsymbol\sigma$。静力平衡强形式为
+
+$$
+-\nabla\cdot\boldsymbol\sigma
+=
+\boldsymbol b
+\quad\text{in }\Omega,
+$$ {#eq-18-8}
+
+其中 $\boldsymbol b$ 为单位体积体力（body force）。
+
+边界分解为
+
+$$
+\partial\Omega
+=
+\overline{\Gamma_D\cup\Gamma_N},
+\qquad
+\Gamma_D\cap\Gamma_N=\varnothing.
+$$ {#eq-18-9}
+
+位移边界条件为
+
+$$
+\boldsymbol u=\bar{\boldsymbol u}
+\quad\text{on }\Gamma_D,
+$$ {#eq-18-10}
+
+表面力边界条件为
+
+$$
+\boldsymbol\sigma\boldsymbol n
+=
+\bar{\boldsymbol t}
+\quad\text{on }\Gamma_N.
+$$ {#eq-18-11}
+
+位移条件属于本质边界条件（狄利克雷）。表面力条件属于自然边界条件（诺伊曼 / 罗宾）。
+
+## 18.5 各向同性线弹性
+
+各向同性线弹性（isotropic linear elasticity）的三维本构关系为
+
+$$
+\boldsymbol\sigma
+=
+\lambda\operatorname{tr}(\boldsymbol\varepsilon)\boldsymbol I
++2\mu\boldsymbol\varepsilon,
+$$ {#eq-18-12}
+
+其中 Lamé 常数为
+
+$$
+\lambda
+=
+\frac{E\nu}{(1+\nu)(1-2\nu)},
+\qquad
+\mu
+=
+\frac{E}{2(1+\nu)}.
+$$ {#eq-18-13}
+
+$E$ 为 Young 模量（Young's modulus），$\nu$ 为 Poisson 比（Poisson's ratio），$\mu$ 也是剪切模量（shear modulus）。
+
+体积模量（bulk modulus）为
+
+$$
+\kappa
+=
+\lambda+\frac{2}{3}\mu
+=
+\frac{E}{3(1-2\nu)}.
+$$ {#eq-18-14}
+
+应变能密度（strain-energy density）为
+
+$$
+\psi(\boldsymbol\varepsilon)
+=
+\frac12
+\boldsymbol\varepsilon:\mathbb C:
+\boldsymbol\varepsilon
+=
+\frac12
+\boldsymbol\sigma:\boldsymbol\varepsilon.
+$$ {#eq-18-15}
+
+当 $-1<\nu<1/2$ 且 $E>0$ 时，各向同性弹性能量为正。
+
+## 18.6 平面应力
+
+平面应力（plane stress）适合薄体的面内响应，并采用
+
+$$
+\sigma_{zz}=\sigma_{xz}=\sigma_{yz}=0.
+$$ {#eq-18-16}
+
+二维本构矩阵为
+
+$$
+\boldsymbol D_{\mathrm{ps}}
+=
+\frac{E}{1-\nu^2}
+\begin{bmatrix}
+1&\nu&0\\
+\nu&1&0\\
+0&0&(1-\nu)/2
+\end{bmatrix}.
+$$ {#eq-18-17}
+
+应力向量满足
+
+$$
+\boldsymbol\sigma_v
+=
+\boldsymbol D_{\mathrm{ps}}
+\boldsymbol\varepsilon_v.
+$$ {#eq-18-18}
+
+厚度 $h$ 可以进入域积分和边界积分。二维平面应力模型的体力和表面力应采用与厚度一致的单位。
+
+## 18.7 平面应变
+
+平面应变（plane strain）适合沿第三方向具有长尺度且截面变化较小的问题，并采用
+
+$$
+\varepsilon_{zz}
+=\gamma_{xz}
+=\gamma_{yz}
+=0.
+$$ {#eq-18-19}
+
+二维本构矩阵为
+
+$$
+\boldsymbol D_{\mathrm{pe}}
+=
+\frac{E}{(1+\nu)(1-2\nu)}
+\begin{bmatrix}
+1-\nu&\nu&0\\
+\nu&1-\nu&0\\
+0&0&(1-2\nu)/2
+\end{bmatrix}.
+$$ {#eq-18-20}
+
+平面应力与平面应变使用相同的位移空间和应变—位移算子，并通过材料本构选择形成不同的应力响应。
+
+## 18.8 虚功原理与弱形式
+
+定义位移试验空间
+
+$$
+\boldsymbol V_{\bar u}
+=
+\{
+\boldsymbol w\in[H^1(\Omega)]^d:
+\boldsymbol w|_{\Gamma_D}
+=\bar{\boldsymbol u}
+\},
+$$ {#eq-18-21}
+
+以及检验空间
+
+$$
+\boldsymbol V_0
+=
+\{
+\boldsymbol v\in[H^1(\Omega)]^d:
+\boldsymbol v|_{\Gamma_D}
+=\boldsymbol 0
+\}.
+$$ {#eq-18-22}
+
+强形式乘以 $\boldsymbol v$ 并积分，应用散度公式得到弱形式：
+
+$$
+\int_\Omega
+\boldsymbol\varepsilon(\boldsymbol v):
+\boldsymbol\sigma(\boldsymbol u)\,d\Omega
+=
+\int_\Omega
+\boldsymbol v\cdot\boldsymbol b\,d\Omega
++\int_{\Gamma_N}
+\boldsymbol v\cdot\bar{\boldsymbol t}\,d\Gamma.
+$$ {#eq-18-23}
+
+左端是内虚功（internal virtual work），右端是外虚功（external virtual work）。
+
+定义
+
+$$
+a(\boldsymbol u,\boldsymbol v)
+=
+\int_\Omega
+\boldsymbol\varepsilon(\boldsymbol v):
+\mathbb C:
+\boldsymbol\varepsilon(\boldsymbol u)\,d\Omega,
+$$ {#eq-18-24}
+
+$$
+\ell(\boldsymbol v)
+=
+\int_\Omega\boldsymbol v\cdot\boldsymbol b\,d\Omega
++\int_{\Gamma_N}
+\boldsymbol v\cdot\bar{\boldsymbol t}\,d\Gamma.
+$$ {#eq-18-25}
+
+弱形式简写为
+
+$$
+a(\boldsymbol u,\boldsymbol v)
+=
+\ell(\boldsymbol v)
+\qquad
+\forall\boldsymbol v\in\boldsymbol V_0.
+$$ {#eq-18-26}
+
+## 18.9 Korn 不等式与唯一可解性
+
+Korn 不等式（Korn's inequality）在具有充分位移约束的空间中给出
+
+$$
+\|\boldsymbol v\|_{H^1(\Omega)}
+\le C_K
+\|\boldsymbol\varepsilon(\boldsymbol v)\|_{L^2(\Omega)}.
+$$ {#eq-18-27}
+
+它把对称梯度控制与完整 $H^1$ 范数连接起来。
+
+### 定理 18.1 线弹性弱问题的唯一可解性
+
+设材料张量 $\mathbb C$ 对对称张量一致正定，$\Gamma_D$ 提供充分约束，载荷泛函连续，则线弹性弱问题存在唯一位移解。
+
+**证明**
+
+材料正定性给出
+
+$$
+\boldsymbol\varepsilon:
+\mathbb C:
+\boldsymbol\varepsilon
+\ge
+c_C
+\boldsymbol\varepsilon:
+\boldsymbol\varepsilon.
+$$
+
+结合 Korn 不等式得到
+
+$$
+a(\boldsymbol v,\boldsymbol v)
+\ge
+c
+\|\boldsymbol v\|_{H^1(\Omega)}^2.
+$$ {#eq-18-28}
+
+双线性型连续，载荷泛函连续。Lax–Milgram 定理给出唯一解。证毕。
+
+## 18.10 有限元离散
+
+位移有限元解写为
+
+$$
+\boldsymbol u_h
+=
+\sum_{A=1}^{n_n}
+N_A\boldsymbol U_A,
+$$ {#eq-18-29}
+
+其中每个节点具有 $d$ 个位移分量。二维 Q4 单元的局部自由度可以排列为
+
+$$
+\boldsymbol U_e
+=
+[u_{1x},u_{1y},u_{2x},u_{2y},
+u_{3x},u_{3y},u_{4x},u_{4y}]^{\mathsf T}.
+$$ {#eq-18-30}
+
+工程应变写为
+
+$$
+\boldsymbol\varepsilon_v
+=
+\boldsymbol B\boldsymbol U_e.
+$$ {#eq-18-31}
+
+对二维节点 $A$，应变—位移子矩阵为
+
+$$
+\boldsymbol B_A
+=
+\begin{bmatrix}
+N_{A,x}&0\\
+0&N_{A,y}\\
+N_{A,y}&N_{A,x}
+\end{bmatrix}.
+$$ {#eq-18-32}
+
+单元刚度矩阵为
+
+$$
+\boldsymbol K_e
+=
+\int_{\Omega_e}
+\boldsymbol B^{\mathsf T}
+\boldsymbol D
+\boldsymbol B\,h\,d\Omega.
+$$ {#eq-18-33}
+
+体力和表面力向量为
+
+$$
+\boldsymbol F_e
+=
+\int_{\Omega_e}
+\boldsymbol N^{\mathsf T}
+\boldsymbol b\,h\,d\Omega
++\int_{\Gamma_N\cap\partial\Omega_e}
+\boldsymbol N^{\mathsf T}
+\bar{\boldsymbol t}\,h\,d\Gamma.
+$$ {#eq-18-34}
+
+## 18.11 刚度矩阵、刚体模态与约束
+
+自由体刚度矩阵满足
+
+$$
+\boldsymbol K\boldsymbol R=\boldsymbol 0,
+$$ {#eq-18-35}
+
+其中 $\boldsymbol R$ 的列张成刚体模态空间。二维自由体通常满足
+
+$$
+\dim\ker\boldsymbol K=3.
+$$ {#eq-18-36}
+
+充分位移约束移除刚体模态，并使自由子空间上的刚度矩阵对称正定。常见约束设计包括：
+
+- 固定一个边界上的全部位移分量；
+- 使用最小约束消除两个平移和一个转动；
+- 利用对称边界约束法向位移；
+- 对周期结构使用多点约束。
+
+约束数量与约束独立性需要同时考虑。重复约束会形成冗余关系，缺少刚体约束会保留零空间。
+
+## 18.12 常应变 patch test
+
+线性位移场
+
+$$
+\boldsymbol u^\star(x,y)
+=
+\begin{bmatrix}
+a_0+a_1x+a_2y\\
+b_0+b_1x+b_2y
+\end{bmatrix}
+$$ {#eq-18-37}
+
+产生常应变
+
+$$
+\boldsymbol\varepsilon^\star_v
+=
+\begin{bmatrix}
+a_1\\
+b_2\\
+a_2+b_1
+\end{bmatrix}.
+$$ {#eq-18-38}
+
+一次等参单元在合适积分下应准确表达该位移场。常应变 patch test（constant-strain patch test）可以检查：
+
+- 形函数完备性；
+- 几何映射；
+- 自由度方向；
+- 应变—位移矩阵；
+- 单元装配；
+- 位移约束；
+- 表面力方向。
+
+位移差和应力差可以定义为
+
+$$
+\eta_u^{\mathrm{patch}}
+=
+\max_A
+\|\boldsymbol U_A-\boldsymbol u^\star(\boldsymbol x_A)\|_\infty,
+$$ {#eq-18-39}
+
+$$
+\eta_\sigma^{\mathrm{patch}}
+=
+\max_e
+\|\boldsymbol\sigma_e-\boldsymbol\sigma^\star\|_\infty.
+$$ {#eq-18-40}
+
+## 18.13 位移误差、能量误差与反力
+
+位移 L2 误差为
+
+$$
+e_u
+=
+\|\boldsymbol u-\boldsymbol u_h\|_{L^2(\Omega)}.
+$$ {#eq-18-41}
+
+能量范数误差为
+
+$$
+e_E
+=
+\left[
+\int_\Omega
+\boldsymbol\varepsilon(\boldsymbol e):
+\mathbb C:
+\boldsymbol\varepsilon(\boldsymbol e)
+\,d\Omega
+\right]^{1/2},
+\qquad
+\boldsymbol e=\boldsymbol u-\boldsymbol u_h.
+$$ {#eq-18-42}
+
+约束自由度上的反力向量为
+
+$$
+\boldsymbol R_c
+=
+\boldsymbol K_{c f}\boldsymbol U_f
++\boldsymbol K_{cc}\boldsymbol U_c
+-\boldsymbol F_c.
+$$ {#eq-18-43}
+
+全局力平衡写为
+
+$$
+\sum\boldsymbol R_c
++\int_\Omega\boldsymbol b\,d\Omega
++\int_{\Gamma_N}\bar{\boldsymbol t}\,d\Gamma
+=\boldsymbol 0.
+$$ {#eq-18-44}
+
+位移、应力、反力和能量从互补角度描述结构响应。
+
+## 18.14 静力线弹性的 NML 表达
+
+v0.5 用 `formula` 表达弱形式、用 `model` 把公式挂到计算场、用 `algorithm` 装配与求解。位移是**向量未知量**，本构参数（Young 模量、Poisson 比、密度、阻尼系数）走 `material(...)`（不是旧方言的 `parameters`/`inputs`）；体力和表面力分别进入 `: domain` 公式的 `load` 槽与 `: boundary` 公式的 `load` 槽。下面的 `del` 是二维各向同性线弹性的位移公式（平面应变约定），逐字取自编程指南@sec-ch7：
+
+```nml
+formula del
+  coor(x, y)
+  unknown(u, v)
+  material(pe = 1.0e10, pv = 0.3, fu = 0.0, fv = 0.0, rou = 0.0, alpha = 0.0)
+
+  vol = vol.xy()
+  exx = u/x
+  eyy = v/y
+  exy = u/y + v/x
+  fact = pe/(1.0+pv)/(1.0-2.0*pv)*vol
+  shear = (0.5-pv)
+
+  mass = rou*vol
+  damp = rou*alpha*vol
+  stif = fact*((1.0-pv)*[exx;exx] + pv*[exx;eyy] + pv*[eyy;exx] + (1.0-pv)*[eyy;eyy]) + shear*fact*[exy;exy]
+  load = [u]*fu*vol + [v]*fv*vol
+end
+```
+
+对照 §18.5–§18.8 的数学：
+
+| NML | 数学 |
+|---|---|
+| `unknown(u, v)` | 位移矢量 $\mathbf u=(u,v)$，两个未知量 |
+| `exx = u/x` | $\varepsilon_{xx}=\partial u/\partial x$ |
+| `exy = u/y + v/x` | 工程剪应变 $\gamma_{xy}=\partial u/\partial y+\partial v/\partial x$ |
+| `fact = pe/(1+pv)/(1-2pv)*vol` | $\dfrac{E}{(1+\nu)(1-2\nu)}\,d\Omega$（`pe`=E，`pv`=$\nu$） |
+| `shear = 0.5-pv` | 使 `shear*fact` $=G=E/(2(1+\nu))$ |
+| `stif = ...` | $\int\boldsymbol\sigma:\delta\boldsymbol\varepsilon\,d\Omega$ 的逐项展开 |
+| `load = [u]*fu*vol + [v]*fv*vol` | $\int(f_x w_x+f_y w_y)\,d\Omega$ |
+
+`stif` 一行是本构矩阵的直译：四项域积分贡献（$D_{11}\varepsilon_{xx}\delta\varepsilon_{xx}$、$D_{12}\varepsilon_{xx}\delta\varepsilon_{yy}$、$D_{21}\varepsilon_{yy}\delta\varepsilon_{xx}$、$D_{22}\varepsilon_{yy}\delta\varepsilon_{yy}$）加一项剪切贡献（$G\gamma_{xy}\delta\gamma_{xy}$）。**先给应变分量起名、再用名字装配**是让这一行可读的关键。`mass` 与 `damp` 在静力时因 `rou=0`、`alpha=0` 退化为零，但保留写法使同一份公式可直接用于动力学（§18.20）。
+
+本质（狄利克雷）边界条件**不写公式**——它由项目输入给出边界选择器、场分量和值，由 `model` 选择约束策略、`algorithm` 与运行时执行消元。下面把 `del` 挂到计算场 `#a`，用静力算法 `ell` 求解，并由 `imp` 工作流驱动一次求解：
+
+```nml
+algorithm ell
+  S::ten(2)
+  F::ten(1)
+  U::ten(1)
+  equation
+    matrix = [S]
+    force = [F]
+  end
+  solution U
+    write(unod, U)
+  end
+end
+
+workflow imp(#a)
+  start(#a)
+  solve(#a)
+end
+
+model linear_elasticity_2d
+  coor = xy
+  elem = q4
+  field
+    #a ell
+      del
+    end
+  end
+  workflow
+    imp(#a)
+  end
+end
+```
+
+应力恢复（stress recovery）是把应力当作新未知量、用 $L^2$ 投影求它，对应编程指南@sec-ch7的 `sel` 公式与 `str` 算法，这里不重复列出——它演示了 `model` 内第二个计算场 `#b` 通过端口 `#mechanical` 读取 `#a` 的位移。
+
+## 18.15 应力计算与结果恢复
+
+有限元位移在节点上连续。应变和应力通常先在积分点计算：
+
+$$
+\boldsymbol\varepsilon_q
+=
+\boldsymbol B_q\boldsymbol U_e,
+\qquad
+\boldsymbol\sigma_q
+=
+\boldsymbol D_q\boldsymbol\varepsilon_q.
+$$ {#eq-18-45}
+
+节点应力可以通过积分点外推、面积加权平均或 L2 投影获得。输出文件应标明：
+
+- 原始积分点应力；
+- cell 平均应力；
+- 投影或平均后的节点应力；
+- 平面应力或平面应变假设；
+- 工程剪切或张量剪切约定。
+
+主应力（principal stress）是应力张量的特征值。二维主应力为
+
+$$
+\sigma_{1,2}
+=
+\frac{\sigma_{xx}+\sigma_{yy}}{2}
+\pm
+\sqrt{
+\left(
+\frac{\sigma_{xx}-\sigma_{yy}}{2}
+\right)^2
++\tau_{xy}^2
+}.
+$$ {#eq-18-46}
+
+von Mises 等效应力（von Mises equivalent stress）在平面应力中为
+
+$$
+\sigma_{\mathrm{vm}}
+=
+\sqrt{
+\sigma_{xx}^2-\sigma_{xx}\sigma_{yy}
++\sigma_{yy}^2+3\tau_{xy}^2
+}.
+$$ {#eq-18-47}
+
+## 18.16 结构动力学强形式
+
+结构动力学（structural dynamics）加入惯性项：
+
+$$
+\rho\ddot{\boldsymbol u}
+-\nabla\cdot\boldsymbol\sigma
+=
+\boldsymbol b
+\quad\text{in }\Omega\times(0,t_f].
+$$ {#eq-18-48}
+
+初始条件为
+
+$$
+\boldsymbol u(\boldsymbol x,0)
+=
+\boldsymbol u_0(\boldsymbol x),
+\qquad
+\dot{\boldsymbol u}(\boldsymbol x,0)
+=
+\boldsymbol v_0(\boldsymbol x).
+$$ {#eq-18-49}
+
+含粘性阻尼时，弱形式可以写为
+
+$$
+\begin{aligned}
+\int_\Omega
+\rho\boldsymbol v\cdot\ddot{\boldsymbol u}\,d\Omega
++c(\dot{\boldsymbol u},\boldsymbol v)
++a(\boldsymbol u,\boldsymbol v)
+=
+\ell(t;\boldsymbol v).
+\end{aligned}
+$$ {#eq-18-50}
+
+空间离散得到
+
+$$
+\boldsymbol M\ddot{\boldsymbol U}
++\boldsymbol C\dot{\boldsymbol U}
++\boldsymbol K\boldsymbol U
+=
+\boldsymbol F(t).
+$$ {#eq-18-51}
+
+一致质量矩阵为
+
+$$
+\boldsymbol M_e
+=
+\int_{\Omega_e}
+\rho\boldsymbol N^{\mathsf T}
+\boldsymbol N\,d\Omega.
+$$ {#eq-18-52}
+
+Rayleigh 阻尼（Rayleigh damping）采用
+
+$$
+\boldsymbol C
+=
+\alpha_M\boldsymbol M
++\alpha_K\boldsymbol K.
+$$ {#eq-18-53}
+
+## 18.17 自由振动与模态
+
+无阻尼、无外载系统为
+
+$$
+\boldsymbol M\ddot{\boldsymbol U}
++\boldsymbol K\boldsymbol U
+=\boldsymbol 0.
+$$ {#eq-18-54}
+
+取谐振形式
+
+$$
+\boldsymbol U(t)
+=
+\boldsymbol\phi e^{i\omega t},
+$$ {#eq-18-55}
+
+得到广义特征值问题
+
+$$
+\boldsymbol K\boldsymbol\phi
+=
+\omega^2\boldsymbol M\boldsymbol\phi.
+$$ {#eq-18-56}
+
+模态可以按质量正交归一化：
+
+$$
+\boldsymbol\phi_i^{\mathsf T}
+\boldsymbol M\boldsymbol\phi_j
+=
+\delta_{ij}.
+$$ {#eq-18-57}
+
+固有频率、模态形状和刚体模态共同描述结构的动力学特征。
+
+## 18.18 Newmark 时间积分
+
+Newmark 方法（Newmark method）使用参数 $\beta$ 和 $\gamma$ 更新位移与速度：
+
+$$
+\boldsymbol U^{n+1}
+=
+\boldsymbol U^n
++\Delta t\boldsymbol V^n
++\Delta t^2
+\left[
+\left(\frac12-\beta\right)\boldsymbol A^n
++\beta\boldsymbol A^{n+1}
+\right],
+$$ {#eq-18-58}
+
+$$
+\boldsymbol V^{n+1}
+=
+\boldsymbol V^n
++\Delta t
+\left[
+(1-\gamma)\boldsymbol A^n
++\gamma\boldsymbol A^{n+1}
+\right].
+$$ {#eq-18-59}
+
+平均加速度格式取
+
+$$
+\beta=\frac14,
+\qquad
+\gamma=\frac12.
+$$ {#eq-18-60}
+
+由@eq-18-58 解出
+
+$$
+\boldsymbol A^{n+1}
+=
+\frac{1}{\beta\Delta t^2}
+\left(
+\boldsymbol U^{n+1}-\boldsymbol U^n
+\right)
+-\frac{1}{\beta\Delta t}\boldsymbol V^n
+-\left(
+\frac{1}{2\beta}-1
+\right)\boldsymbol A^n.
+$$ {#eq-18-61}
+
+代入平衡方程得到有效系统
+
+$$
+\boldsymbol K_{\mathrm{eff}}
+\boldsymbol U^{n+1}
+=
+\boldsymbol F_{\mathrm{eff}}^{n+1},
+$$ {#eq-18-62}
+
+其中
+
+$$
+\boldsymbol K_{\mathrm{eff}}
+=
+\boldsymbol K
++\frac{\gamma}{\beta\Delta t}\boldsymbol C
++\frac{1}{\beta\Delta t^2}\boldsymbol M.
+$$ {#eq-18-63}
+
+有效右端由外载和已知的 $\boldsymbol U^n$、$\boldsymbol V^n$、$\boldsymbol A^n$ 组成。
+
+## 18.19 动力学能量
+
+动能（kinetic energy）和弹性势能（elastic potential energy）为
+
+$$
+E_k
+=
+\frac12
+\boldsymbol V^{\mathsf T}
+\boldsymbol M
+\boldsymbol V,
+$$ {#eq-18-64}
+
+$$
+E_s
+=
+\frac12
+\boldsymbol U^{\mathsf T}
+\boldsymbol K
+\boldsymbol U.
+$$ {#eq-18-65}
+
+阻尼耗散率为
+
+$$
+\mathcal D_c
+=
+\boldsymbol V^{\mathsf T}
+\boldsymbol C
+\boldsymbol V
+\ge0.
+$$ {#eq-18-66}
+
+连续系统能量率满足
+
+$$
+\frac{d}{dt}(E_k+E_s)
+=
+\boldsymbol V^{\mathsf T}\boldsymbol F
+-\mathcal D_c.
+$$ {#eq-18-67}
+
+动力学结果适合同时报告位移、速度、加速度、总能量、外力功和阻尼耗散。
+
+## 18.20 结构动力学的 NML 表达
+
+动力学复用 §18.14 的 `del` 公式——它已经带上了 `mass`（惯性）与 `damp`（阻尼）两项，`newmark` 算法的有效矩阵@eq-18-63 正是把 `del` 贡献的 `[M]`、`[C]`、`[S]`（刚度）按 Newmark 系数叠加。Newmark 算法逐字取自编程指南@sec-ch8：
+
+```nml
+formula del
+  coor(x, y)
+  unknown(u, v)
+  material(pe = 1.0e10, pv = 0.3, fu = 0.0, fv = 0.0, rou = 0.0, alpha = 0.0)
+
+  vol = vol.xy()
+  exx = u/x
+  eyy = v/y
+  exy = u/y + v/x
+  fact = pe/(1.0+pv)/(1.0-2.0*pv)*vol
+  shear = (0.5-pv)
+
+  mass = rou*vol
+  damp = rou*alpha*vol
+  stif = fact*((1.0-pv)*[exx;exx] + pv*[exx;eyy] + pv*[eyy;exx] + (1.0-pv)*[eyy;eyy]) + shear*fact*[exy;exy]
+  load = [u]*fu*vol + [v]*fv*vol
+end
+
+formula stres : boundary
+  coor(x)
+  unknown(u, v)
+  material(tnx = 0.0, tny = 0.0)
+
+  mass = 0.0
+  stif = 0.0*[u;u]
+  load = [u]*tnx + [v]*tny
+end
+
+algorithm newmark
+  runtime(dt)
+  lumped = true
+  initial(U1, V1, W1)
+  S::ten(2)
+  M::ten(2)
+  C::ten(2)
+  F::ten(1)
+  V::ten(1)
+  W::ten(1)
+  U1::ten(1)
+  V1::ten(1)
+  W1::ten(1)
+
+  precompute
+    o = 0.5
+    aa = 0.25*(0.5 + o)*(0.5 + o)
+    a0 = 1.0/(dt*dt*aa)
+    a1 = o/(aa*dt)
+    a2 = 1.0/(aa*dt)
+    a3 = 1.0/(2*aa) - 1.0
+    a4 = o/aa - 1.0
+    a5 = dt/2*(o/aa - 2.0)
+    a6 = dt*(1.0 - o)
+    a7 = dt*o
+  end
+
+  equation
+    read(unod, U1, V1, W1)
+    matrix = [S] + [M]*a0 + [C]*a1
+    force = [F] + [M*U1]*a0 + [M*V1]*a2 + [M]*[W1]*a3 + [C*U1]*a1 + [C]*[V1]*a4 + [C]*[W1]*a5
+  end
+
+  solution U
+    read(unod, U1, V1, W1)
+    W = (U - U1)*a0 - V1*a2 - W1*a3
+    V = V1 + W*a7 + W1*a6
+    write(unod, U, V, W)
+  end
+end
+
+workflow bft
+  runtime(time, dt, tmax, it)
+  if it == 0
+    read(sys, tmax, dt)
+  end
+  time = time + dt
+  it = it + 1
+  if time < tmax
+    nstop = 0
+  else
+    nstop = 1
+  end
+end
+
+workflow imp(#a)
+  start(#a)
+  solve(#a)
+end
+
+model structural_dynamics
+  coor = xy
+  elem = q4
+  field
+    #a newmark
+      del
+      stres
+    end
+  end
+  workflow
+    bft
+    imp(#a)
+  end
+end
+```
+
+关键点：
+
+- `precompute` 一次性算 Newmark 系数 $a_0\ldots a_7$；`equation` 装配有效刚度 $[S]+a_0[M]+a_1[C]$（即@eq-18-63）；`solution U` 解出位移后回代速度 `V`、加速度 `W`，并用 `read/write(unod, ...)` 在 `unod` 域跨时间步持久保存 $(U,V,W)$。
+- `model` 与 §18.14 唯一的结构差异是算法由 `ell` 换成 `newmark`，工作流多了 `bft`（时间推进）。这就是分层的全部意义：公式、单元、计算场结构全部不变，只换算法与时间循环。
+- `stres` 是 `: boundary` 公式，把表面力（自然边界条件）作为 `load` 贡献写进来；本质边界条件依旧不写公式。
+- **Rayleigh 阻尼**@eq-18-53 的两种比例项：`del` 的 `damp = rou*alpha*vol` 给出质量比例项 $\alpha_M M$；刚度比例项 $\alpha_K K$ 由算法在装配有效矩阵时叠加（例如在 `matrix` 里再补 `[S]*alpha_K`）。当前公式层只负责"阻尼项长什么样"，离散选择由算法层做。
+
+## 18.21 材料状态
+
+路径相关材料（path-dependent material）的应力取决于当前应变和历史状态：
+
+$$
+(\boldsymbol\sigma_{n+1},\boldsymbol S_{n+1})
+=
+\mathcal M
+\left(
+\boldsymbol\varepsilon_{n+1},
+\boldsymbol S_n,
+\Delta t,
+\boldsymbol\theta_m
+\right),
+$$ {#eq-18-68}
+
+其中 $\boldsymbol S_n$ 为材料状态（material state），$\boldsymbol\theta_m$ 为材料参数。状态可以包含：
+
+- 塑性应变；
+- 硬化变量；
+- 粘弹性内部变量；
+- 相分数；
+- 损伤变量；
+- 历史最大值；
+- 温度相关内部量。
+
+每个积分点通常拥有独立状态。状态数组大小近似为
+
+$$
+N_{\mathrm{state}}
+=
+N_{\mathrm{cell}}N_qN_s,
+$$ {#eq-18-69}
+
+其中 $N_q$ 为每个 cell 的积分点数，$N_s$ 为每个积分点的状态分量数。
+
+在 NML 中，这种"每个积分点一份、随历史演变"的量**不**使用固定的材料状态资源，而是通过 **`mhs` 材料历史通道**表达：公式用 `array` 声明一个普通局部工作向量（其形状决定通道宽度 $m$），用 `read(mhs, str)` 读入该积分点已提交的状态，用 `write(mhs, str)` 写回。后端据 `array` 形状与积分规则推出全部存储事务（`nelem × ngaus × m`），细节见 §18.23。
+
+## 18.22 试算状态与已提交状态
+
+非线性迭代期间，运行时维护：
+
+$$
+\boldsymbol S^{\mathrm{committed}}_n
+\longrightarrow
+\boldsymbol S^{\mathrm{trial}}_{n+1,k}
+\longrightarrow
+\boldsymbol S^{\mathrm{committed}}_{n+1}.
+$$ {#eq-18-70}
+
+语义如下：
+
+1. 时间步开始时 `read(mhs, str)` 读取已提交状态 $\boldsymbol S_n^{\mathrm{committed}}$；
+2. 每次非线性迭代根据候选应变在局部工作向量里形成**试算状态**（trial）；
+3. 下一次迭代重新从相应的已提交状态或当前迭代策略状态计算；
+4. 时间步满足收敛条件后，用 `write(mhs, str)` **提交**（commit）试算状态——注意 `write` 写回的就是被接受的值，`commit` 本身并不改变取值，它只是"接受当前写入值"的标记；
+5. 时间步重做时恢复到上一个已提交状态（即再次 `read` 得到的 $\boldsymbol S_n^{\mathrm{committed}}$）。
+
+一致算法切线（consistent algorithmic tangent）定义为
+
+$$
+\mathbb C_{\mathrm{alg}}
+=
+\frac{\partial\boldsymbol\sigma_{n+1}}
+{\partial\boldsymbol\varepsilon_{n+1}}.
+$$ {#eq-18-71}
+
+它进入 Newton 迭代，并把材料积分算法与全局非线性求解连接起来。
+
+## 18.23 材料状态的 NML 表达
+
+v0.5 **没有**旧方言的 `material_state` 资源，也**没有** `begin trial` / `commit` 这种资源语法。材料历史用 §18.21 所述的三样东西表达：普通 `array` 工作向量 + `read(mhs, str)` / `write(mhs, str)` 通道 + 逻辑域 `mhs`。试算—接受—提交的三态语义由"先 `read` 已提交态、在局部算试算态、收敛后 `write` 提交态"这一段读写序列实现，收敛控制放在 `algorithm` / `workflow` 里。
+
+下面的 `dep` 是弹性—塑性位移公式骨架：它用 `sample(un_it <- u, vn_it <- v, layer = iterate)` 让刚度系数依赖当前迭代层的位移场值（这就是 NML 表达非线性的手段，没有 `residual` / `jacobian` 槽），并用 `mhs` 通道保存历史：
+
+```nml
+formula dep(#mechanical(un, vn))
+  coor(x, y)
+  unknown(u, v)
+  sample(un_it <- u, vn_it <- v, layer = iterate)
+  material(pe = 1.0e10, pv = 0.3, fu = 0.0, fv = 0.0, rou = 0.0, alpha = 0.0)
+  array(str(4))
+  read(mhs, str)
+
+  vol = vol.xy()
+  exx = un_it/x
+  eyy = vn_it/y
+  exy = un_it/y + vn_it/x
+  fact = pe/(1.0+pv)/(1.0-2.0*pv)*vol
+  shear = (0.5-pv)
+
+  mass = rou*vol
+  damp = rou*alpha*vol
+  stif = fact*((1.0-pv)*[exx;exx] + pv*[exx;eyy] + pv*[eyy;exx] + (1.0-pv)*[eyy;eyy]) + shear*fact*[exy;exy]
+  load = [u]*fu*vol + [v]*fv*vol
+
+  write(mhs, str)
+end
+```
+
+`array(str(4))` 声明一个 4 分量的局部工作向量——它决定 `mhs` 通道宽度 $m=4$（例如存三个应力分量加一个累积塑性指标）。`read(mhs, str)` 把该积分点已提交状态拷入 `str`；本构更新（外部过程或局部运算）在 `read` 与 `write` 之间修改 `str`；`write(mhs, str)` 把试算/接受后的状态写回。
+
+应力恢复侧也有同样的 `mhs` 写法。下列 `sep` 逐字取自编程指南@sec-ch10，是材料历史通道最精简的样本——它从 `#mechanical` 端口读位移、用 `str(4)` 作历史向量、读后写回：
+
+```nml
+formula sep(#mechanical(un, vn))
+  coor(x, y)
+  unknown(sxx, syy, sxy, sq, did)
+  material(pe = 1.0e10, pv = 0.3, fx = 0.0, fy = 0.0, p1 = 0.2, p2 = 1000.0, p4 = 0.0, qn = 2.0, rho = 3000.0, alpha = 0.6)
+  array(str(4))
+  read(mhs, str)
+  vol = vol.xy()
+  load = [sxx]*str[1]*vol + [syy]*str[2]*vol + [sxy]*str[3]*vol + [sq]*str[4]*vol + [did]*vol
+  write(mhs, str)
+end
+```
+
+**算法级持久标量用 `::state`，不进 `mhs`。** 迭代计数、松弛系数这类"跨调用保持、且与积分点无关"的量是 `algorithm` 内的 `name::state`。规范 §13.5 规定 `cc::state = 1.0` 这样的带初始值写法，但当前解析器尚未落地（实测 E0273）。按本书统一口径，规范写法放进 `text` 围栏，可解析等价写法放进 `nml` 围栏：
+
+```text
+algorithm ellp
+  runtime(time, dt)
+  initial(u1)
+  coef(u1)
+  S::ten(2)
+  M::ten(2)
+  F::ten(1)
+  u1::ten(1)
+  ue::ten(1)
+  du::ten(1)
+  gu::ten(1)
+  equation
+    read(unod, u1, du, gu)
+    matrix = [S]
+    force = [F] + [S*u1]
+  end
+  solution u
+    read(unod, u1, du, gu)
+    ue = u - u1
+    if itn == 1
+      cc::state = 1.0
+    end
+    ...                       // cc 的步长自适应放大/缩小，收敛判据等
+    write(unod, u1, du, gu)
+  end
+end
+```
+
+把 `cc::state` 的持久语义暂时用普通局部变量 `cc` 表达（失去跨调用保持，仅演示机构），即可得到当前可解析版本；配套的迭代工作流 `nimp` 与应力恢复工作流 `str`、以及把位移场与应力场组合起来的 `ep` 模型如下（完整程序，逐字取自编程指南第9、10章的结构）：
+
+```nml
+formula dep(#mechanical(un, vn))
+  coor(x, y)
+  unknown(u, v)
+  sample(un_it <- u, vn_it <- v, layer = iterate)
+  material(pe = 1.0e10, pv = 0.3, fu = 0.0, fv = 0.0, rou = 0.0, alpha = 0.0)
+  array(str(4))
+  read(mhs, str)
+
+  vol = vol.xy()
+  exx = un_it/x
+  eyy = vn_it/y
+  exy = un_it/y + vn_it/x
+  fact = pe/(1.0+pv)/(1.0-2.0*pv)*vol
+  shear = (0.5-pv)
+
+  mass = rou*vol
+  damp = rou*alpha*vol
+  stif = fact*((1.0-pv)*[exx;exx] + pv*[exx;eyy] + pv*[eyy;exx] + (1.0-pv)*[eyy;eyy]) + shear*fact*[exy;exy]
+  load = [u]*fu*vol + [v]*fv*vol
+
+  write(mhs, str)
+end
+
+formula sep(#mechanical(un, vn))
+  coor(x, y)
+  unknown(sxx, syy, sxy, sq, did)
+  material(pe = 1.0e10, pv = 0.3, fx = 0.0, fy = 0.0, p1 = 0.2, p2 = 1000.0, p4 = 0.0, qn = 2.0, rho = 3000.0, alpha = 0.6)
+  array(str(4))
+  read(mhs, str)
+  vol = vol.xy()
+  load = [sxx]*str[1]*vol + [syy]*str[2]*vol + [sxy]*str[3]*vol + [sq]*str[4]*vol + [did]*vol
+  write(mhs, str)
+end
+
+formula stres : boundary
+  coor(x)
+  unknown(u, v)
+  material(tnx = 0.0, tny = 0.0)
+  mass = 0.0
+  stif = 0.0*[u;u]
+  load = [u]*tnx + [v]*tny
+end
+
+algorithm ellp
+  runtime(time, dt)
+  initial(u1)
+  coef(u1)
+  S::ten(2)
+  M::ten(2)
+  F::ten(1)
+  u1::ten(1)
+  ue::ten(1)
+  du::ten(1)
+  gu::ten(1)
+  equation
+    read(unod, u1, du, gu)
+    matrix = [S]
+    force = [F] + [S*u1]
+  end
+  solution u
+    read(unod, u1, du, gu)
+    ue = u - u1
+    err = [ue; ue]
+    u1 = u1 + ue
+    ul = [u1; u1]
+    if err < 1.0e-8 || err < 1.0e-8*ul
+      nend = 1
+      gu = gu + u1
+      du = 0.0
+    else
+      du = ue
+    end
+    write(unod, u1, du, gu)
+  end
+end
+
+workflow nimp(#a)
+  start(#a)
+  itn = 1
+  itnmax = 50
+  nend = 0
+  while nend == 0
+    solve(#a)
+  end
+end
+
+workflow str(#target, #dep)
+  solve(#target, method = str, dep = #dep)
+end
+
+workflow bft
+  runtime(time, dt, tmax, it)
+  if it == 0
+    read(sys, tmax, dt)
+  end
+  time = time + dt
+  it = it + 1
+  if time < tmax
+    nstop = 0
+  else
+    nstop = 1
+  end
+end
+
+model ep
+  coor = xy
+  elem = q4
+  quad = g2
+  field
+    #a ellp
+      dep
+      stres
+    end
+    #b str
+      sep(#mechanical = #a)
+    end
+  end
+  workflow
+    bft
+    nimp(#a)
+    str(#b, #a)
+  end
+end
+```
+
+`ellp` 是非线性椭圆求解算法：`read(unod, u1, du, gu)` / `write(unod, u1, du, gu)` 在 `unod` 域跨迭代保持位移、增量与累积位移；收敛标志 `nend` 在 `solution` 段设置，`nimp` 工作流只管"反复求解直到 `nend==1`"——这是**判据归算法、循环归工作流**的分工。完整程序三要素：非线性算法 `ellp`、时间推进 `bft`、迭代工作流 `nimp`。
+
+## 18.24 一维弹塑性材料示例
+
+一维弹塑性模型可以用于理解材料状态。总应变分解为
+
+$$
+\varepsilon
+=
+\varepsilon^e+\varepsilon^p.
+$$ {#eq-18-72}
+
+应力为
+
+$$
+\sigma
+=
+E(\varepsilon-\varepsilon^p).
+$$ {#eq-18-73}
+
+采用线性各向同性硬化时，屈服函数为
+
+$$
+\Phi
+=
+|\sigma|
+-\left(
+\sigma_y+H\alpha
+\right),
+$$ {#eq-18-74}
+
+其中 $\varepsilon^p$ 和 $\alpha$ 为状态变量。弹性试算值为
+
+$$
+\sigma^{\mathrm{tr}}
+=
+E
+\left(
+\varepsilon_{n+1}-\varepsilon_n^p
+\right).
+$$ {#eq-18-75}
+
+当试算状态位于弹性域时，状态保持。进入塑性更新时，增量乘子为
+
+$$
+\Delta\gamma
+=
+\frac{
+|\sigma^{\mathrm{tr}}|
+-\sigma_y-H\alpha_n
+}{
+E+H
+}.
+$$ {#eq-18-76}
+
+状态更新为
+
+$$
+\varepsilon_{n+1}^p
+=
+\varepsilon_n^p
++\Delta\gamma
+\operatorname{sign}(\sigma^{\mathrm{tr}}),
+\qquad
+\alpha_{n+1}
+=
+\alpha_n+\Delta\gamma.
+$$ {#eq-18-77}
+
+这个例子展示了"当前输入—历史状态—试算输出—已提交状态"的材料接口：历史状态 $\varepsilon_n^p,\alpha_n$ 由 `read(mhs, str)` 读入，更新后的 $\varepsilon_{n+1}^p,\alpha_{n+1}$ 由 `write(mhs, str)` 提交。
+
+## 18.25 近不可压缩材料
+
+当 $\nu\to1/2$ 时，体积模量 $\kappa$ 迅速增大。纯位移低阶单元可能出现体积锁定（volumetric locking）。常用处理包括：
+
+- 混合位移—压力形式；
+- 选择性减缩积分；
+- 增强应变方法；
+- 适合近不可压缩性的有限元单元。
+
+混合形式引入压力变量
+
+$$
+p=-\kappa\nabla\cdot\boldsymbol u.
+$$ {#eq-18-78}
+
+离散空间需要满足相容的稳定性条件。NML 可以使用多个 `unknown` 和 `: domain` 公式表达位移—压力系统，两个未知量分别进入各自的贡献槽。
+
+## 18.26 结果解释路径
+
+结构结果适合按以下层次阅读：
+
+1. **位移**：最大位移、方向、边界条件和变形形态；
+2. **应变**：分量、主应变和位置；
+3. **应力**：积分点应力、主应力、等效应力和平均策略；
+4. **反力**：约束反力与外载平衡；
+5. **能量**：应变能、外力功、动能和耗散；
+6. **状态**：积分点历史变量和提交时间；
+7. **数值量**：线性残量、非线性残量、时间步和 mesh 细化差。
+
+静力线弹性满足
+
+$$
+\boldsymbol U^{\mathsf T}
+\boldsymbol K\boldsymbol U
+=
+\boldsymbol U^{\mathsf T}
+\boldsymbol F
+$$ {#eq-18-79}
+
+时，离散内功与外功保持一致。
+
+## 18.27 完整项目结构
+
+```text
+elasticity_project/
+  model/
+    elasticity.nml
+  mesh/
+    bracket.msh
+  data/
+    material.toml
+    load.toml
+    boundary.toml
+  run/
+    static.toml
+    mesh_sequence.toml
+    dynamic.toml
+  results/
+    static/
+    dynamic/
+  metadata/
+    model-summary.json
+    n-ir.json
+    build-summary.json
+```
+
+静力运行配置声明平面假设、厚度、求解器和输出量。动力学配置增加时间步、Newmark 参数、初始条件、载荷时程和状态保存间隔。
+
+## 18.28 常见现象与排查
+
+### 18.28.1 刚度矩阵保留零模态
+
+**表现：** 线性系统出现刚体零空间。
+
+**处理：** 检查位移边界 tag、受约束分量、刚体模态数量和多点约束独立性。
+
+### 18.28.2 结构响应过硬
+
+**表现：** 位移显著小于理论或参考结果。
+
+**处理：** 检查平面应力/平面应变选择、厚度、Young 模量、单位、近不可压缩锁定和边界约束范围。
+
+### 18.28.3 剪切应力差一个系数
+
+**表现：** 剪切分量与手工计算存在固定倍数。
+
+**处理：** 核对工程剪切 $\gamma_{xy}$ 与张量剪切 $\varepsilon_{xy}$ 的约定，以及本构矩阵对应列。
+
+### 18.28.4 节点应力出现跳动
+
+**表现：** 相邻 cell 外推到同一节点的应力差异较大。
+
+**处理：** 查看原始积分点应力，明确投影或平均方法，并开展 mesh 细化比较。
+
+### 18.28.5 动力响应的相位或频率偏离
+
+**表现：** 位移峰值时间或主振动频率偏离预期。
+
+**处理：** 检查质量矩阵、时间步、Newmark 参数、阻尼、初始条件和载荷采样。
+
+### 18.28.6 材料历史量在迭代中累积
+
+**表现：** 同一时间步增加 Newton 迭代次数后，材料状态发生额外变化。
+
+**处理：** 检查 `read(mhs, ...)` 的起点是否为已提交状态、`write(mhs, ...)` 的提交时机、时间步恢复逻辑，以及材料缓存的拥有关系。
+
+## 18.29 练习与综合实践（Exercises and Projects）
+
+### 练习 18.1 刚体运动
+
+证明@eq-18-6 产生零小应变，并写出三维的六个刚体运动。
+
+### 练习 18.2 平面本构
+
+从三维各向同性本构推导平面应力矩阵和平面应变矩阵。
+
+### 练习 18.3 Q4 应变—位移矩阵
+
+为 Q4 单元写出完整 $\boldsymbol B$ 矩阵，并说明物理导数如何由参考导数得到。
+
+### 练习 18.4 patch test
+
+选择一组线性位移系数，计算常应变、平面应力和边界表面力，设计一个四单元 patch。
+
+### 练习 18.5 反力平衡
+
+推导@eq-18-43，并说明约束消元后如何恢复反力。
+
+### 练习 18.6 Newmark 方法
+
+由@eq-18-58 和@eq-18-59 推导有效刚度矩阵@eq-18-63。
+
+### 练习 18.7 材料状态
+
+为一维弹塑性材料列出参数、当前输入、已提交状态、试算状态、输出和算法切线，并说明它们如何映射到 `read(mhs, ...)` / `write(mhs, ...)`。
+
+### 综合实践 21.A 二维悬臂梁
+
+建立平面应力悬臂梁项目，使用端部表面力。输出：
+
+- 位移云图；
+- 积分点应力；
+- 主应力和 von Mises 应力；
+- 固定端反力；
+- 应变能；
+- mesh 细化下的端点位移。
+
+### 综合实践 21.B 结构自由振动
+
+建立一个带充分约束的结构模态项目，计算前若干固有频率和模态。使用 Newmark 方法施加初始位移，比较时程中的主频与特征频率，并记录动能、势能和总能量。
+
+## 18.30 本章学习检查表（Learning Checklist）
+
+- [ ] 我能从位移梯度构造小应变张量；
+- [ ] 我能写出静力平衡和两类边界条件；
+- [ ] 我能使用 Young 模量和 Poisson 比建立各向同性本构；
+- [ ] 我能区分平面应力与平面应变；
+- [ ] 我能推导虚功弱形式；
+- [ ] 我能写出 Q4 单元的 B 矩阵与刚度矩阵；
+- [ ] 我能解释刚体模态与充分约束；
+- [ ] 我能设计常应变 patch test；
+- [ ] 我能从位移、应力、反力和能量阅读静力结果；
+- [ ] 我能建立结构动力学半离散系统；
+- [ ] 我能推导 Newmark 有效系统；
+- [ ] 我能说明材料状态的试算、提交和恢复；
+- [ ] 我能使用 `unknown`、`material` 与 `mhs` 通道表达结构模型与材料历史。
+
+## 18.31 本章小结（Chapter Summary）
+
+小应变运动学把位移梯度转换为对称应变。静力平衡、本质边界条件、自然边界条件和线弹性本构共同形成结构问题的强形式。虚功原理把它转换为位移空间上的弱形式。
+
+有限元离散使用向量自由度和应变—位移矩阵形成单元刚度。刚体模态、Korn 不等式、patch test、反力平衡和能量关系提供一条清晰的结果阅读路径。
+
+结构动力学加入质量、阻尼和时间状态。Newmark 方法把位移、速度和加速度连接到有效刚度系统；Rayleigh 阻尼的两种比例项分别来自质量贡献与刚度贡献的叠加。
+
+材料状态把当前应变、历史变量、试算响应和算法切线连接到全局非线性求解。NML 使用 `unknown` 声明位移场，使用 `material` 表达材料性质，使用 `mhs` 材料历史通道表达积分点历史量（取代旧方言的 `material_state` / `begin trial` / `commit`），使用 `::state` 表达算法级持久标量，使用 `algorithm` / `workflow` 连接静力、动力与非线性算法的求解与迭代。

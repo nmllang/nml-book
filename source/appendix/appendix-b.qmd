@@ -1,0 +1,307 @@
+# 附录B 类型（Type）、表达式（Expression）、内建函数（Intrinsic）与诊断信息（Diagnostic） {#app-b}
+
+## B.1 使用说明
+
+本附录集中呈现 NML 的类型系统、表达式记号、内建函数与诊断信息索引。查阅顺序建议：
+
+1. 根据物理含义选择基础类型与张量秩；
+2. 用 `ten(...)` / `|re; im|` 构造值，用方括号索引；
+3. 用 `u/x` 或 `d(u, x, ...)` 表达微分；
+4. 根据诊断信息定位名称、类型、形状或资源层问题；
+5. 回到源程序修改**最小对象**。
+
+**本附录不定义新的语言构造**。类型与表达式规则的唯一真源是 [语言规范第5、8章](https://spec.nml-lang.org/v0.5/language-spec/)；诊断码的唯一真源是 [实现契约 §2.2](https://spec.nml-lang.org/v0.5/implementation-profile/)。
+
+## B.2 基础值类型
+
+| NML 类型 | English | 字面量示例 | 主要用途 |
+|---|---|---|---|
+| `int` | integer | `0`、`42` | 计数、索引、阶数 |
+| `real` | real number | `1.0`、`2.5e-3` | 实数参数与场分量 |
+| `bool` | Boolean | `true`、`false` | 条件与开关 |
+| `string` | string | `"temperature"` | 名称、路径与标签 |
+| `cplx` | complex number | `\|2.0; -0.5\|` | 时谐问题与复参数 |
+
+`cplx` **不是** `real` 的别名。`|a; b|` 是**唯一**的复数构造器，不存在 `complex(...)` 之类的工厂调用；`a` 是实部，`b` 是虚部。
+
+## B.3 张量与数组
+
+张量由 `::ten(rank)` 标注，由 `ten(...)` 构造；形状由实参形态推导，**不依赖空白或缩进**：
+
+| 构造器形态 | 推导结果 |
+|---|---|
+| `ten(a, b, c)` | `ten(1)`，长度 3 |
+| `ten((a, b), (c, d))` | `ten(2)`，两行两列 |
+| `ten(a)` | `ten(0)`，纯标量 |
+
+两层圆括号是 2 阶张量的明确标志。
+
+```nml
+stress ::ten(2)
+strain ::ten(2)
+grad_u ::ten(1)
+```
+
+`array` 声明**单次单元调用内**的局部临时数组：
+
+```nml
+array(d(2, 2), rq(2, 2), work(4))
+```
+
+| 规定项 | 内容 |
+|---|---|
+| 元素类型 | 由初始化或首次赋值推导，缺省 `real` |
+| 维数 | 由括号内整数个数决定 |
+| 元素索引 | 从 1 开始，闭区间 |
+| 生命周期 | 单次调用结束即丢弃，**不**跨调用保持 |
+
+**索引一律用方括号**：`x[i, j]`。圆括号索引 `x(i, j)` 是旧写法，已退役。
+
+复数与张量可组合：`ten(|a; b|, |c; d|)` 是元素为 `cplx` 的 1 阶张量；`cplx * ten(...)` 逐元素缩放。
+
+## B.4 显式类型标注与推断边界
+
+显式标注写 `name ::type`：
+
+```nml
+count ::int = 4
+tolerance ::real = 1.0e-8
+write_history ::bool = true
+field_name ::string = "temperature"
+wave_number ::cplx = |12.0; 0.5|
+stiffness_matrix ::ten(2)
+```
+
+**可以推断**（不必写 `::type`）：字面量、`ten(...)` 构造、`|a; b|` 构造、`return` 表达式、数组元素首赋值；以及 `unknown`（推为 `real`）、`coor`（`real`）、`material` / `parameter`（默认 `real`）。
+
+**必须显式**：
+
+| 场景 | 理由 |
+|---|---|
+| 仅声明、不初始化 | 无表达式可推 |
+| `material` / `parameter` 的分量 | 跨调用持久，初始类型必须确定 |
+| `$name(...)` 的形参 | 外部签名由注册表提供 |
+| `function` 形参 | 不能依赖调用点的隐式类型 |
+
+```nml
+i ::int                 // 不合法：没有初始化表达式
+i ::int = 0             // 推荐
+```
+
+## B.5 内建标准函数
+
+语言层直接可调用，**裸写、不带 `$` 前缀**，共 15 个数学核心集：
+
+| 形态 | 名单 |
+|---|---|
+| 单参 | `sqrt` `abs` `exp` `log` `sin` `cos` `tan` `asin` `acos` `atan` |
+| 双参 | `atan2` `mod` `sign` |
+| 变参（≥2） | `max` `min` |
+
+| 约束 | 说明 |
+|---|---|
+| 大小写 | **敏感且必须小写**；`SQRT(p)` 走"未解析引用"通路报错 |
+| 实参个数 | **会检查**（与 `$name(...)` 黑盒形成刻意对照） |
+| 语义 | 与 Fortran 内蕴一致：`mod(a, p)` 是 Fortran 语义；`sign(a, b)` 取 `b` 的符号 |
+| 作用域 | 只允许出现在 body 赋值；弱形式的系数通道**不支持**内建表达式 operand |
+
+`frac` **不在**内建函数表内：它是除法运算符 `a/b` 的显式无歧义前缀写法（B.6）。
+
+**复数没有内建函数族。** 复数运算在 v0.5 里通过**实部 / 虚部拆分**表达：把 $z = z_r + \mathrm i z_i$ 拆成两个实量，分别装配实部与虚部方程。构造复数只用字面量 `|re; im|`，取实部虚部靠拆分而不是靠 `real_part` / `imag_part` 之类的函数。
+
+## B.6 微分与除法
+
+"调用形语法" `name(args)` 分三个范畴，先把分层讲清楚再看具体规则：
+
+| 范畴 | 形态 | 名字解析 | 可重定义 | 发射语义 |
+|---|---|---|---|---|
+| 函数调用 | `name(args)` | 走函数库 / 标准库 | 否 | 通用发射器 |
+| 运算符的调用形写法 | `d(...)`、`frac(...)` | parser 特判，**不**进名字查找 | **不可** | parser 特判展开 |
+| 外部过程黑盒 | `$name(args)` | `$` 前缀识别，**不**进名字查找 | — | 后端原样透传 |
+
+### B.6.1 微分
+
+一阶偏导可以写斜杠糖衣，坐标名来自本公式 `coor(...)` 的声明：
+
+```text
+u/x
+u/y
+```
+
+高阶必须显式写偏导算符 `d`：
+
+```text
+d(u, x)        // 1 阶偏导
+d(u, x, x)     // 2 阶同向偏导
+d(u, x, y)     // 2 阶混合偏导
+```
+
+**链式糖衣非法**：`u/x/y` 不合法，等价写法是 `d(u, x, y)`。
+
+### B.6.2 除法
+
+`frac(a, b)` 是 `/` 的显式无歧义前缀形态，用来绕开 `/` 的微分判据。它与 `a/b` 发射语义相同，**不是**函数，不可重定义。
+
+## B.7 弱形式与离散引用记号
+
+在 `formula` 的贡献槽中：
+
+| 形式 | 含义 |
+|---|---|
+| `[u]` | 线性项，只出现在 `load` |
+| `[a; b]` | 双线性配对，左为试验、右为检验 |
+
+在 `algorithm` 的 `equation` 块中：
+
+| 形式 | 含义 |
+|---|---|
+| `[S]` | 装配后的离散张量 |
+| `[S * U]` | 装配后的张量—向量表达式 |
+
+`dot(a, b)` 是弃用兼容写法，规范形式是 `[a; b]`——它表达的是**弱形式配对**，与 `ten(...)`（构造张量值）不是一回事。
+
+## B.8 运算符与优先级
+
+| 优先级 | 类别 | 运算符 | 结合性 |
+|---|---|---|---|
+| 1 | 一元 | `+ - !` | 右结合 |
+| 2 | 幂 | `^` | 右结合 |
+| 3 | 乘除 | `* /` | 左结合 |
+| 4 | 加减 | `+ -` | 左结合 |
+| 5 | 比较 | `== != < <= > >=` | 左结合 |
+| 6 | 逻辑与 | `&&` | 左结合 |
+| 7 | 逻辑或 | `\|\|` | 左结合 |
+| 8 | 范围 | `:` | 仅 `for` 头部 |
+
+比较运算结果类型为 `bool`；`!` 只接受 `bool` 操作数。
+
+## B.9 逻辑域与 I/O 目标
+
+`read(...)` / `write(...)` 的第一个参数选择逻辑域：
+
+| 域 | 含义 |
+|---|---|
+| `unod` | 计算场的抽象持久状态；裸 `unod` 等价于 `unod(self)` |
+| `mhs` | 材料历史通道，**每个积分点一份**；只允许出现在 `formula` 体内 |
+| `sys` / `mesh` / `mat` / `bc` / `result` | 系统、网格、材料、边界条件、结果 |
+
+`read(unod, U)` / `write(unod, U)` 是**场局部持久状态**，不是外部文件 I/O。跨计算场更新必须声明具名场端口并在模型中绑定：
+
+```nml
+algorithm exp(#state)
+  solution W
+    read(unod(#state), u)
+    u = u + W
+    write(unod(#state), u)
+  end
+end
+```
+
+`log` 的级别只接受 `info`、`warn`、`error` 三个。
+
+## B.10 算法持久标量与场引用
+
+| 记号 | 含义 |
+|---|---|
+| `name::state` | `algorithm` 的局部持久标量（对应 Fortran `save`），典型用于迭代计数与加速因子 |
+| `#name` | 场引用：公式端口、调用点场实参、模型层场绑定 |
+| `unknown(#u)` | 场引用出现在 `algorithm` 的未知量位置 |
+| `ref("...")` | 引用名字不是合法标识符的 legacy 资源（兼容设施） |
+
+**规范层不存在任何"是场但不带 `#`"的位置。**
+
+## B.11 诊断信息的结构
+
+解析器以机器可读与文本两种格式输出诊断。文本格式的关键字段：
+
+```text
+错误 nml (nml)
+退出码: 10
+diagnostics: [{code: E0212, 提示: expected newline after formula header; found `.`,
+               severity: error, ...}]
+document: {items: [...]}
+error_count: 2
+warning_count: 0
+输入: demo.nml
+```
+
+| 字段 | 含义 |
+|---|---|
+| `code` | 诊断码 |
+| `提示` / `message` | 面向人的说明 |
+| `severity` | `error` 或 `warning` |
+| `span` | 出错位置（行、列区间） |
+| `document` | 出错时已构造的部分中间表示，用于定位上下文 |
+| `error_count` / `warning_count` | 计数；自动化验收应判定 `error_count == 0` |
+
+## B.12 诊断码的两类
+
+| 类别 | 形态 | 真源 | 特点 |
+|---|---|---|---|
+| 词法与语法 | `E0xxx`（四位数字） | 解析器实现 | 随实现演进，可能新增或细化 |
+| 语义与资源 | `E-<族>-<项>` | [实现契约 §2.2](https://spec.nml-lang.org/v0.5/implementation-profile/) | 稳定命名，按族组织 |
+
+材料历史通道族（唯一真源是实现契约 §2.2.4）：
+
+| 族 | 覆盖 | 典型项 |
+|---|---|---|
+| `E-MHS-*` | 材料历史通道 | `E-MHS-OUTSIDE-FORMULA`、`E-MHS-SHAPE-MISMATCH`、`E-MHS-MULTI-WRITE-AMBIG` |
+
+另有跨资源的族，如 `E-FORMULA-PORT`（端口绑定）、`E-FORMULA-IO`（公式内出现 I/O）、`E-FUNCTION-EFFECT-UNSUPPORTED`（含 I/O 的函数用在公式里）、`E-AMBIG-RESOURCE`（查找键重复匹配）、`E-DEP-MISMATCH`（依赖边不一致）。
+
+## B.13 常见语法错误与实际诊断
+
+下表的信息取自 `nml parse` 的真实输出，可直接对照：
+
+| 写法 | 诊断 | 含义与纠正 |
+|---|---|---|
+| `formula a.b` | `E0212` `expected newline after formula header; found '.'` | `formula` / `model` / `algorithm` / `workflow` 的限定名当前未落地，改用简单名；`function` 的限定名可用 |
+| `coor(x, y)` 后跟 `.` | `E0213` `unexpected '.' inside formula block` | 同上；点号只属于资源名，不是成员访问 |
+| `workflow run`（在 `model` 内） | `E0240` `expected newline after workflow header; found identifier` | `model` 内的 `workflow` 块**不带名字** |
+| `function f1` | `E0250` `expected '(', found newline` | `function` 名后必须有参数表：`function f1()` |
+| `function f(u ::real)` | `E0250` `expected ')', found '::'` | 形参 `::type` 是规范要求，但当前解析器尚未落地（见 A.9 与正文说明） |
+| `stif = a` 换行再 `+ b` | `E0261` `unexpected '+' at start of statement` | **换行是项分隔符**；跨行只能落在括号内，或先命名中间量 |
+| `cc::state = 1.0` | `E0273` `unexpected '=' in algorithm body` | 名字被识别，但带初始值的形态当前未落地 |
+| `workflow`（顶层，无名字） | `E0280` `expected workflow name after 'workflow'` | 顶层 `workflow` 必须带名字与参数表 |
+| `log(warning, ...)` | `E0284` `unknown log level 'warning'` | 合法级别是 `info` / `warn` / `error` |
+| `x(i, j)` | `E-INDEX-PAREN-RETIRED` | 圆括号索引已退役，改 `x[i, j]` |
+
+## B.14 分层排查路径
+
+从外向内定位，每层只改一处：
+
+1. **词法与语法层**（`E0xxx`）：逐个块解析，先保证 `error_count == 0`；
+2. **名称层**（`E-*-NOT-FOUND`、`E-AMBIG-*`）：确认资源注册名与查找键（查找键按 ASCII 小写归一，标识符大小写敏感）；
+3. **类型与形状层**（`E-ASSIGN-SHAPE`）：核对 `::type` 标注与 `ten(...)` 构造形态是否一致；
+4. **接口层**（`E-FORMULA-PORT`、`E-DEP-MISMATCH`、`E-FUNCTION-EFFECT-UNSUPPORTED`）：核对端口绑定、依赖边与函数 effect；
+5. **后端层**：语言检查通过后仍不一致，属后端专用规范范围（ABI、布局、库版本），不再回改语言写法。
+
+## B.15 典型处理示例
+
+### B.15.1 弱形式项产生了向量
+
+**现象**：`load` 槽报形状不良。**原因**：`[u/x]` 是向量分量而不是标量，写成 `load = vol * [u/x]` 语义不对。**处理**：线性项只放标量形状的检验函数，例如 `load = f * vol * [u]`。
+
+### B.15.2 端口没有绑定实参
+
+```nml
+formula thermoelastic(#thermal(tn)) : domain
+  coor(x, y)
+  unknown(ux, uy)
+  material(lam = 1.0)
+  vol = vol.xy()
+  stif = lam * tn * vol * ([ux/x; ux/x] + [uy/y; uy/y])
+end
+```
+
+报 `E-FORMULA-PORT` 时，检查模型侧是否给了实参，且**实参带 `#`**：
+
+```nml
+#mech str
+  thermoelastic(#thermal = #t)
+end
+```
+
+### B.15.3 材料历史写在错误位置
+
+`read(mhs, str)` / `write(mhs, str)` **只允许出现在 `formula` 体内**；写在 `workflow` 或 `algorithm` 的顶层会报 `E-MHS-OUTSIDE-FORMULA`。跨步调度应写在 `workflow`，历史读写留在公式里。

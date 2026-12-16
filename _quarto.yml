@@ -1,0 +1,82 @@
+project:
+  type: book
+  output-dir: _book
+
+book:
+  title: "NML 理论与实践（教学版）"
+  subtitle: "从偏微分方程到多物理场求解器"
+  author: "NML 教学组"
+  date: "教学版 A15"
+  search: true
+  repo-actions: [edit, issue]
+  bibliography: references.bib
+  citeproc: true
+  chapters:
+    - source/index.qmd
+  parts:
+    - part: "第一篇 入门：从PDE到第一个NML程序"
+      chapters:
+        - source/part-1/index.qmd
+        - source/part-1/chapter-01.qmd
+        - source/part-1/chapter-02.qmd
+        - source/part-1/chapter-03.qmd
+        - source/part-1/chapter-04.qmd
+    - part: "第二篇 语言：掌握NML四层建模"
+      chapters:
+        - source/part-2/index.qmd
+        - source/part-2/chapter-05.qmd
+        - source/part-2/chapter-06.qmd
+        - source/part-2/chapter-07.qmd
+        - source/part-2/chapter-08.qmd
+        - source/part-2/chapter-09.qmd
+        - source/part-2/chapter-10.qmd
+        - source/part-2/chapter-11.qmd
+    - part: "第三篇 数值：从弱形式到离散求解器"
+      chapters:
+        - source/part-3/index.qmd
+        - source/part-3/chapter-12.qmd
+        - source/part-3/chapter-13.qmd
+        - source/part-3/chapter-14.qmd
+        - source/part-3/chapter-15.qmd
+        - source/part-3/chapter-16.qmd
+    - part: "第四篇 应用：从典型方程到多物理场"
+      chapters:
+        - source/part-4/index.qmd
+        - source/part-4/chapter-17.qmd
+        - source/part-4/chapter-18.qmd
+        - source/part-4/chapter-19.qmd
+        - source/part-4/chapter-20.qmd
+        - source/part-4/chapter-21.qmd
+  appendices:
+    - source/appendix/index.qmd
+    - source/appendix/appendix-a.qmd
+    - source/appendix/appendix-b.qmd
+    - source/appendix/appendix-c.qmd
+    - source/appendix/appendix-d.qmd
+    - source/appendix/appendix-e.qmd
+    - source/appendix/appendix-f.qmd
+    - source/appendix/references.qmd
+  downloads:
+    - [pdf, "NML-理论与实践-教学版.pdf"]
+
+format:
+  html:
+    theme: cosmo
+    toc: true
+    toc-depth: 3
+    code-copy: true
+    code-fold: false
+    highlight-style: github
+    link-external-newwindow: true
+  pdf:
+    documentclass: ctexbook
+    pdf-engine: xelatex
+    keep-tex: true
+    mainfont: Noto Serif CJK SC
+    sansfont: Noto Sans CJK SC
+    monofont: Noto Sans Mono CJK SC
+    fontsize: 11pt
+    geometry: [margin=2.4cm]
+    toc: true
+    number-sections: true
+    colorlinks: true

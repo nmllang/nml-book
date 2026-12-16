@@ -1,0 +1,503 @@
+# 第三章 偏微分方程（PDE）、边界条件（Boundary Conditions）与函数空间（Function Spaces） {#sec-ch3}
+
+## 本章学习目标（Learning Objectives）
+
+完成本章后，读者能够：
+
+1. 识别椭圆型、抛物型和双曲型PDE的典型结构；
+2. 写出初值、边界值和初边值问题的完整数学数据；
+3. 区分Dirichlet、Neumann、Robin和界面条件；
+4. 解释$L^2$、$H^1$、$H(\mathrm{div})$和$H(\mathrm{curl})$空间的基本含义；
+5. 说明迹（trace）与边界条件之间的关系；
+6. 为标量扩散、线弹性、不可压缩流动和电磁问题选择合适的函数空间；
+7. 说明保形离散（conforming discretization）与问题空间的关系；
+8. 把数学问题说明整理为`unknown`、`material`、`parameter`和端口的分工。
+
+## 3.1 PDE问题的完整组成
+
+一个PDE模型由区域、未知场、方程、数据和附加条件共同确定。稳态边值问题（steady boundary-value problem）可以概括为
+
+$$
+\mathcal L(u;\mu)=f
+\quad \text{in }\Omega,
+$$ {#eq-3-1}
+
+$$
+\mathcal B(u;\mu)=g
+\quad \text{on }\partial\Omega,
+$$ {#eq-3-2}
+
+其中$\mathcal L$为微分算子（differential operator），$\mathcal B$为边界算子（boundary operator），$\mu$表示材料参数或模型参数。
+
+演化问题（evolution problem）还包含时间区间$I=(0,T]$和初始条件：
+
+$$
+\mathcal M\left(\frac{\partial u}{\partial t}\right)
++\mathcal L(u;\mu)=f
+\quad \text{in }\Omega\times I,
+$$ {#eq-3-3}
+
+$$
+u(\boldsymbol x,0)=u_0(\boldsymbol x).
+$$ {#eq-3-4}
+
+### 3.1.1 数学问题清单
+
+编写NML程序前，建议先整理以下数学信息：
+
+| 对象 | English term | 需要说明的内容 |
+|---|---|---|
+| 计算区域 | computational domain | 维数、几何、子区域 |
+| 边界分区 | boundary partition | Dirichlet、Neumann、Robin集合 |
+| 未知场 | unknown field | 标量、向量、复值或张量 |
+| 控制方程 | governing equation | 微分算子、源项和耦合项 |
+| 初始条件 | initial condition | 初始状态与相容性 |
+| 边界条件 | boundary condition | 场值、通量或混合条件 |
+| 界面条件 | interface condition | 连续条件、跳跃条件、传递条件 |
+| 函数空间 | function space | 正则性、迹与约束 |
+| 参数 | parameter | 单位、范围、空间分布 |
+| 目标量 | quantity of interest | 场值、通量、能量或响应量 |
+
+这份清单同时决定了NML里的声明分工：未知场进`unknown`，材料性质进`material`，固定数值进`parameter`，来自别的计算场的量进端口。整理清单的过程就是把数学问题翻译成声明的过程。
+
+## 3.2 PDE的基本分类
+
+### 3.2.1 二阶标量方程的主部
+
+二维二阶线性PDE可写为
+
+$$
+A\frac{\partial^2u}{\partial x^2}
++2B\frac{\partial^2u}{\partial x\partial y}
++C\frac{\partial^2u}{\partial y^2}
++\text{低阶项}=f.
+$$ {#eq-3-5}
+
+判别式$B^2-AC$给出局部分类：
+
+| 条件 | PDE类型 | English term | 典型问题 |
+|---|---|---|---|
+| $B^2-AC<0$ | 椭圆型 | elliptic | Poisson、稳态扩散、线弹性平衡 |
+| $B^2-AC=0$ | 抛物型 | parabolic | 热方程、扩散方程 |
+| $B^2-AC>0$ | 双曲型 | hyperbolic | 波动方程、弹性动力学 |
+
+方程组和变系数问题使用主符号（principal symbol）进行更一般的分类。分类帮助我们理解边界数据、传播性质、正则性和数值方法。
+
+分类在NML里落在算法选择上：椭圆型问题配稳态算法，抛物型与双曲型需要时间推进，进而在`workflow`里出现时间循环。方程的数学类型不写在公式里，但决定了公式需要填哪些贡献槽——抛物型必须有`mass`，双曲型还要有`damp`。
+
+### 3.2.2 椭圆型问题
+
+一般扩散方程写为
+
+$$
+-\nabla\cdot(K\nabla u)+\boldsymbol b\cdot\nabla u+cu=f.
+$$ {#eq-3-6}
+
+扩散张量（diffusion tensor）$K$满足一致正定条件时，主部具有椭圆性（ellipticity）。椭圆型问题描述平衡状态，解受到整个区域和边界数据的共同影响。
+
+### 3.2.3 抛物型问题
+
+热方程（heat equation）可以写为
+
+$$
+\rho c_p\frac{\partial T}{\partial t}
+-\nabla\cdot(k\nabla T)=q.
+$$ {#eq-3-7}
+
+时间导数给出状态演化，空间扩散产生平滑作用。完整问题需要初始温度和边界条件。
+
+### 3.2.4 双曲型问题
+
+标量波动方程（wave equation）为
+
+$$
+\rho\frac{\partial^2u}{\partial t^2}
+-\nabla\cdot(k\nabla u)=f.
+$$ {#eq-3-8}
+
+双曲型问题具有有限传播速度。初始位移和初始速度共同确定初始状态。
+
+### 3.2.5 混合型和耦合问题
+
+多物理场系统可以包含不同类型的方程。流固耦合（fluid–structure interaction）同时包含流体输运、压力约束和固体动力学。热—力耦合把抛物型热问题与椭圆型或双曲型力学问题连接起来。NML用多个计算场和显式的端口绑定表达这种组合。
+
+## 3.3 边界条件
+
+设边界分解为
+
+$$
+\partial\Omega=\overline{\Gamma_D\cup\Gamma_N\cup\Gamma_R},
+$$ {#eq-3-9}
+
+各部分内部互不相交。
+
+### 3.3.1 Dirichlet边界条件
+
+Dirichlet边界条件规定场值：
+
+$$
+u=g_D \quad \text{on }\Gamma_D.
+$$ {#eq-3-10}
+
+它通常进入试验空间或通过边界提升（boundary lifting）和自由度约束实现。在有限元语境中，它属于本质边界条件（essential boundary condition）。
+
+在NML里，Dirichlet条件不是公式项，而是由`model`的`essential`属性决定约束如何进入代数系统，`model`的取值集合与数值来自`bc`逻辑域。
+
+### 3.3.2 Neumann边界条件
+
+扩散问题的Neumann边界条件规定法向通量：
+
+$$
+k\nabla u\cdot\boldsymbol n=g_N
+\quad \text{on }\Gamma_N.
+$$ {#eq-3-11}
+
+它通过分部积分产生的边界项进入弱形式，属于自然边界条件（natural boundary condition）。
+
+Neumann条件是**要写进公式的**，落点是边界公式的`load`槽。
+
+### 3.3.3 Robin边界条件
+
+Robin边界条件组合场值和法向通量：
+
+$$
+k\nabla u\cdot\boldsymbol n+\beta u=r
+\quad \text{on }\Gamma_R.
+$$ {#eq-3-12}
+
+其中$\beta\ge0$为边界传递系数。弱形式中，$\beta u$贡献边界双线性型，$r$贡献边界线性泛函。
+
+Robin是唯一同时占两个槽的边界条件：`stif`与`load`都要写。第4.5节给出完整公式。
+
+### 3.3.4 界面条件
+
+设区域由两个子区域组成：
+
+$$
+\Omega=\Omega_1\cup\Omega_2,
+\qquad
+\Gamma_I=\partial\Omega_1\cap\partial\Omega_2.
+$$ {#eq-3-13}
+
+分片扩散问题常用界面条件为
+
+$$
+\llbracket u\rrbracket=0,
+\qquad
+\llbracket k\nabla u\cdot\boldsymbol n\rrbracket=0
+\quad \text{on }\Gamma_I,
+$$ {#eq-3-14}
+
+其中$\llbracket\cdot\rrbracket$表示跳跃（jump）。第一项表达场连续，第二项表达通量守恒。
+
+### 3.3.5 纯Neumann问题的相容性
+
+若整个边界均采用Neumann条件，Poisson方程满足相容性条件（compatibility condition）
+
+$$
+\int_\Omega f\,\mathrm d\Omega
++\int_{\partial\Omega}g_N\,\mathrm d\Gamma=0.
+$$ {#eq-3-15}
+
+解在加常数的意义下具有等价类。可以加入零均值条件（zero-mean condition）
+
+$$
+\int_\Omega u\,\mathrm d\Omega=0
+$$ {#eq-3-16}
+
+选取唯一代表。
+
+## 3.4 $L^2$空间
+
+### 3.4.1 定义与内积
+
+平方可积函数空间（space of square-integrable functions）定义为
+
+$$
+L^2(\Omega)=
+\left\{v:\Omega\rightarrow\mathbb R:
+\int_\Omega |v|^2\,\mathrm d\Omega<\infty
+\right\}.
+$$ {#eq-3-17}
+
+内积（inner product）和范数（norm）为
+
+$$
+(u,v)_{L^2}=\int_\Omega uv\,\mathrm d\Omega,
+\qquad
+\|u\|_{L^2}=(u,u)_{L^2}^{1/2}.
+$$ {#eq-3-18}
+
+向量场和张量场逐分量定义$L^2$空间。
+
+### 3.4.2 $L^2$在数值PDE中的作用
+
+源项、体力、压力和某些内部变量自然位于$L^2$空间。$L^2$内积也是质量矩阵（mass matrix）、误差范数和投影运算的基础。
+
+## 3.5 Sobolev空间与弱导数
+
+### 3.5.1 $H^1$空间
+
+$$
+H^1(\Omega)=
+\left\{v\in L^2(\Omega):
+\partial_{x_i}v\in L^2(\Omega),\ i=1,\ldots,d
+\right\}.
+$$ {#eq-3-19}
+
+其范数为
+
+$$
+\|v\|_{H^1}^2=
+\|v\|_{L^2}^2+
+\|\nabla v\|_{L^2}^2.
+$$ {#eq-3-20}
+
+半范（seminorm）为
+
+$$
+|v|_{H^1}=\|\nabla v\|_{L^2}.
+$$ {#eq-3-21}
+
+Poisson、热传导和小变形弹性中的标准保形近似通常基于$H^1$空间。
+
+### 3.5.2 $H_0^1$空间
+
+对具有足够规则边界的区域，$H_0^1(\Omega)$可以理解为具有零边界迹的$H^1$函数空间：
+
+$$
+H_0^1(\Omega)=
+\left\{v\in H^1(\Omega):\gamma v=0\text{ on }\partial\Omega\right\},
+$$ {#eq-3-22}
+
+其中$\gamma$为迹算子（trace operator）。
+
+### 3.5.3 Poincaré不等式
+
+对$v\in H_0^1(\Omega)$，Poincaré不等式（Poincaré inequality）给出
+
+$$
+\|v\|_{L^2(\Omega)}\le C_P\|\nabla v\|_{L^2(\Omega)}.
+$$ {#eq-3-23}
+
+该不等式使$H_0^1$上的梯度半范成为等价范数，也为Poisson双线性型的强制性（coercivity）提供基础。
+
+## 3.6 迹与边界数据
+
+经典光滑函数可以直接限制到边界。Sobolev函数通过迹算子获得广义边界值。对Lipschitz区域，迹算子满足
+
+$$
+\gamma:H^1(\Omega)\rightarrow H^{1/2}(\partial\Omega).
+$$ {#eq-3-24}
+
+Dirichlet数据$g_D$需要与迹空间相容。非齐次Dirichlet问题可定义
+
+$$
+V_g=\left\{v\in H^1(\Omega):\gamma v=g_D\text{ on }\Gamma_D\right\},
+$$ {#eq-3-25}
+
+$$
+V_0=\left\{v\in H^1(\Omega):\gamma v=0\text{ on }\Gamma_D\right\}.
+$$ {#eq-3-26}
+
+未知函数属于$V_g$，检验函数属于$V_0$。这种区分将在@sec-ch4的混合边界Poisson推导中使用。
+
+## 3.7 向量函数空间
+
+不同PDE的微分算子要求不同的函数空间。
+
+### 3.7.1 $H^1(\Omega)^d$
+
+位移场（displacement field）和黏性流体速度场（velocity field）常位于
+
+$$
+H^1(\Omega)^d.
+$$ {#eq-3-27}
+
+每个分量都具有平方可积的一阶弱导数。节点型Lagrange向量有限元可以构造保形子空间。
+
+### 3.7.2 $H(\mathrm{div};\Omega)$
+
+$$
+H(\mathrm{div};\Omega)=
+\left\{
+\boldsymbol v\in L^2(\Omega)^d:
+\nabla\cdot\boldsymbol v\in L^2(\Omega)
+\right\}.
+$$ {#eq-3-28}
+
+该空间具有法向迹（normal trace）。它适合通量、Darcy速度和守恒混合方法。Raviart–Thomas有限元（Raviart–Thomas element）提供典型保形空间。
+
+### 3.7.3 $H(\mathrm{curl};\Omega)$
+
+三维情形下
+
+$$
+H(\mathrm{curl};\Omega)=
+\left\{
+\boldsymbol v\in L^2(\Omega)^3:
+\nabla\times\boldsymbol v\in L^2(\Omega)^3
+\right\}.
+$$ {#eq-3-29}
+
+该空间具有切向迹（tangential trace），适合Maxwell方程。Nédélec棱单元（Nédélec edge element）提供典型保形空间。
+
+### 3.7.4 空间与自由度拓扑
+
+| 函数空间 | English term | 连续量 | 典型自由度位置 | 典型问题 |
+|---|---|---|---|---|
+| $H^1$ | Sobolev space | 场值迹 | 节点、边、面、内部 | 扩散、热、弹性 |
+| $H(\mathrm{div})$ | divergence-conforming space | 法向分量 | 面或边 | Darcy、守恒通量 |
+| $H(\mathrm{curl})$ | curl-conforming space | 切向分量 | 边或面 | Maxwell |
+| $L^2$ | square-integrable space | 无跨单元连续要求 | 单元内部 | 压力、局部变量 |
+
+函数空间决定自由度的几何位置和跨单元连续性。NML的`element`资源需要明确参考域、自由度拓扑和形函数族。
+
+## 3.8 混合问题
+
+多个未知场位于不同函数空间时，问题采用积空间（product space）。Stokes问题（Stokes problem）求速度$\boldsymbol u$和压力$p$：
+
+$$
+-\nu\Delta\boldsymbol u+\nabla p=\boldsymbol f,
+\qquad
+\nabla\cdot\boldsymbol u=0.
+$$ {#eq-3-30}
+
+典型空间为
+
+$$
+\boldsymbol u\in V\subset H^1(\Omega)^d,
+\qquad
+p\in Q\subset L^2(\Omega).
+$$ {#eq-3-31}
+
+连续问题和离散问题需要满足inf-sup条件（inf-sup condition），也称Ladyzhenskaya–Babuška–Brezzi条件（LBB condition）。该条件控制速度—压力耦合的稳定性。
+
+在NML中，一个公式可以声明多个未知量：
+
+```nml
+formula stokes : domain
+  coor(x, y)
+  unknown(ux, uy, p)
+  material(rou = 1.0, vis = 1.0)
+  // 速度、压力和不可压缩约束贡献
+end
+```
+
+多个未知量写进同一个`unknown`，但它们是不同的物理量，位于不同的函数空间。@sec-ch11说明这类公式的贡献槽为何需要指明方向（`mass(ux, uy) = rou * vol`），以及压力没有质量项意味着什么。
+
+## 3.9 演化问题的空间结构
+
+热方程的空间半离散形式（spatially semidiscrete form）为
+
+$$
+M\dot{\boldsymbol T}(t)+K\boldsymbol T(t)=\boldsymbol F(t).
+$$ {#eq-3-32}
+
+初始条件给出
+
+$$
+\boldsymbol T(0)=\boldsymbol T_0.
+$$ {#eq-3-33}
+
+连续空间、时间正则性和初始数据共同决定演化问题的解空间。NML用公式填`mass`与`stif`，用`algorithm`表达时间离散，用`workflow`表达时间循环。
+
+```nml
+formula transient_heat : domain
+  coor(x, y)
+  unknown(T)
+  material(ec = 1.0, ek = 1.0)
+  parameter(q = 0.0)
+
+  vol = vol.xy()
+  mass = ec * vol
+  stif = ek * vol * ([T/x; T/x] + [T/y; T/y])
+  load = q * vol * [T]
+end
+```
+
+`mass = ec * vol`是缩略写法：单未知量时它会归一化为`ec * vol * [T; T]`。多未知量时必须写成定向形式，指明哪个未知量对应哪份质量。
+
+同一个公式可以同时服务稳态和瞬态两个模型——`mass`被装配但不一定进方程，取舍由算法决定。这不是冗余：`ec`是热容，是这个问题的物理参数，抽掉就破坏了公式的完整性。
+
+## 3.10 复值空间
+
+时谐问题（time-harmonic problem）常使用复值场（complex-valued field）。复Hilbert空间（complex Hilbert space）的内积需要指定共轭约定。本书采用明确的时间因子和内积约定，并在每个电磁实例中说明虚部符号。
+
+复值扩散问题可取
+
+$$
+V\subset H^1(\Omega;\mathbb C).
+$$ {#eq-3-34}
+
+v0.5的类型系统提供`cplx`，复数标量写作`|re; im|`。但时谐问题的**推荐路线不是复未知量**：把实部与虚部拆成两个实未知量，系数里内嵌复常数，于是复方程化为实部、虚部两套实方程，用同一个计算场承载。
+
+这样处理的原因很实际：拆分后的系统仍是实系数代数系统，可以直接复用实数求解器与装配路径，也不需要后端支持复数线性代数。@sec-ch20给出完整展开，包括复数系数如何写成`|ar; ai|`。
+
+## 3.11 从数学问题到NML声明
+
+数学对象与NML对象具有稳定对应关系。
+
+| 数学对象 | English term | NML位置 |
+|---|---|---|
+| 未知函数或未知场 | unknown function/field | `unknown(...)` |
+| 材料性质 | material property | `material(...)` |
+| 给定的固定数值 | prescribed parameter | `parameter(...)` |
+| 来自另一个计算场的量 | coupled field input | 公式端口 `#port(...)` |
+| 本场当前迭代的采样 | current field sample | `sample(...)` |
+| 域积分 | domain integral | `formula ... : domain` |
+| 边界积分 | boundary integral | `formula ... : boundary` |
+| 界面积分 | interface integral | `formula ... : interface` |
+| 初始条件 | initial condition | `algorithm` 的 `initial(...)` 与项目输入 |
+| 时间顺序 | temporal order | `workflow` |
+| 本质边界的处理方式 | essential BC handling | `model` 的 `essential` 属性 |
+
+注意"外部耦合场"与"参数"的分野：前者随求解过程变化，必须走端口；后者是本问题给定的数值，走`material`或`parameter`。这个分野不是风格问题——端口绑定会形成依赖边，决定调度顺序；参数不会。
+
+### 3.11.1 单向耦合例
+
+热—力单向耦合中，温度先求得，位移公式读取温度：
+
+```nml
+formula delheat(#thermal(tn)) : domain
+  coor(x, y)
+  unknown(ux, uy)
+  material(pe = 2.1e11, pv = 0.30, alfa = 1.2e-5)
+  parameter(tref = 293.15)
+
+  dtemp = tn - tref
+  // 热应变对应的力学贡献
+end
+```
+
+位移$(u_x,u_y)$是本计算场的未知量，温度$t_n$来自`#thermal`端口，`pe`、`pv`、`alfa`是材料性质，`tref`是给定参数。
+
+端口名带`#`，括号里的分量名不带。`tn`在公式体内直接按名字读取——它是`#thermal`这个计算场里的温度未知量。`model`里的绑定写成`delheat(#a)`或具名形式`delheat(#thermal = #a)`，键与值都带`#`。
+
+## 3.12 常见错误与排查（Common Errors and Troubleshooting）
+
+| 现象 | 数学原因 | 改进方法 |
+|---|---|---|
+| Dirichlet数据无法施加 | 数据与迹空间不相容 | 检查边界正则性和离散边界表示 |
+| 纯Neumann系统奇异 | 常数核尚未规范 | 加入零均值条件或固定一个自由度 |
+| 压力出现振荡 | 速度—压力空间缺少离散稳定性 | 选择满足inf-sup条件的空间或一致稳定化 |
+| 电磁解出现伪模态 | 使用的空间与curl算子不相容 | 选择$H(\mathrm{curl})$保形单元 |
+| 通量跨单元不守恒 | 离散空间缺少法向连续性 | 使用$H(\mathrm{div})$保形空间或守恒重构 |
+| 时间问题初始振荡 | 初始数据与边界条件不相容 | 检查初始迹和时间离散启动步骤 |
+| 耦合场读到零值 | 端口未绑定或绑定顺序错误 | 检查`model`里的端口绑定与求解顺序 |
+| 材料参数改了没生效 | 参数写进了`parameter`而算法按材料处理 | 区分`material`与`parameter`的语义 |
+
+## 3.13 练习与项目（Exercises and Projects）
+
+1. 为带混合边界的Poisson问题写出完整强形式和边界分区。
+2. 推导纯Neumann Poisson问题的相容性条件。
+3. 说明$H_0^1(\Omega)$中梯度半范成为等价范数的原因。
+4. 比较$H^1$、$H(\mathrm{div})$和$H(\mathrm{curl})$的迹。
+5. 为平面线弹性问题写出未知场、函数空间和边界条件。
+6. 为Stokes问题选择速度空间与压力空间，并说明inf-sup条件的作用。
+7. 为时谐Maxwell问题说明Nédélec单元与切向连续性的关系。
+8. 把一个热—力问题拆成两个公式，列出每个公式的`unknown`、`material`、`parameter`和端口。
+
+## 3.14 本章小结（Chapter Summary）
+
+完整PDE问题包含区域、方程、初始条件、边界条件、界面条件、函数空间和目标量。椭圆型、抛物型和双曲型分类反映不同的数学结构与传播性质，也决定了算法与贡献槽的选择。Dirichlet、Neumann和Robin条件分别进入约束、边界载荷，或同时进入两者。$H^1$、$H(\mathrm{div})$、$H(\mathrm{curl})$和$L^2$空间决定导数、迹、跨单元连续性和自由度拓扑。NML把未知场写入`unknown`，把材料性质写入`material`，把固定数值写入`parameter`，把来自别的计算场的量写入带`#`的端口，并通过`element`资源连接函数空间。

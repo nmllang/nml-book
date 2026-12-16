@@ -1,0 +1,1611 @@
+# 第二十一章 热—力耦合（Thermomechanical Coupling）综合项目 {#sec-ch21}
+
+## 本章学习目标（Learning Objectives）
+
+完成本章后，读者能够：
+
+1. 建立温度场与位移场组成的热—力系统；
+2. 从热膨胀关系构造温度相关应力；
+3. 推导热传导与热弹性的耦合弱形式；
+4. 使用场端口（field port）描述类型、shape、单位、支撑和时间层；
+5. 使用依赖图区分单向耦合与双向耦合；
+6. 使用场端口（依赖边 `dep`）把已计算场传入后续物理场；
+7. 编写顺序单向耦合 `workflow`；
+8. 建立分区耦合的 Jacobi、Gauss–Seidel 和松弛迭代；
+9. 使用 Aitken 方法动态调整松弛参数；
+10. 说明整体耦合残量、块 Jacobian 和块求解器（由后端按依赖自动形成）；
+11. 在相同 mesh 和不同 mesh 之间传递场；
+12. 说明常数保持、积分保持和守恒传递；
+13. 组织多速率时间推进和状态提交；
+14. 使用系统能量、接口量与 mesh/time-step 细化阅读耦合结果；
+15. 建立一个包含模型、mesh、材料、算法、运行和结果的完整热—力项目。
+
+## 21.1 从两个单场模型到一个系统
+
+热—力耦合把@sec-ch17的热传导与@sec-ch18的结构力学连接起来。最常见的作用链为
+
+$$
+\text{heat source}
+\longrightarrow
+T
+\longrightarrow
+\boldsymbol\varepsilon_{\mathrm{th}}
+\longrightarrow
+\boldsymbol\sigma
+\longrightarrow
+\boldsymbol u.
+$$ {#eq-21-1}
+
+系统对象可以表示为
+
+$$
+\mathcal M_{\mathrm{tm}}
+=
+(\mathcal F,\mathcal P,\mathcal G,
+\mathcal T,\mathcal A,\mathcal S,\mathcal R),
+$$ {#eq-21-2}
+
+其中：
+
+- $\mathcal F$为温度场、位移场与派生场；
+- $\mathcal P$为热算子和力学算子；
+- $\mathcal G$为场依赖图；
+- $\mathcal T$为场传递算子；
+- $\mathcal A$为耦合算法；
+- $\mathcal S$为时间与材料状态；
+- $\mathcal R$为系统输出与结果解释。
+
+## 21.2 热传导子问题
+
+瞬态热方程为
+
+$$
+\rho c_p
+\frac{\partial T}{\partial t}
+-\nabla\cdot(k\nabla T)
+=
+Q
+\quad\text{in }\Omega_T.
+$$ {#eq-21-3}
+
+边界可以包含：
+
+$$
+T=\bar T
+\quad\text{on }\Gamma_T,
+$$ {#eq-21-4}
+
+$$
+-k\nabla T\cdot\boldsymbol n
+=
+\bar q_n
+\quad\text{on }\Gamma_q,
+$$ {#eq-21-5}
+
+$$
+-k\nabla T\cdot\boldsymbol n
+=
+h(T-T_\infty)
+\quad\text{on }\Gamma_h.
+$$ {#eq-21-6}
+
+热子问题输出温度、温度梯度、热流和热量平衡。
+
+## 21.3 热应变与热弹性
+
+各向同性线膨胀系数记为$\alpha_T$，参考温度为$T_{\mathrm{ref}}$。热应变（thermal strain）为
+
+$$
+\boldsymbol\varepsilon_{\mathrm{th}}
+=
+\alpha_T
+(T-T_{\mathrm{ref}})
+\boldsymbol I.
+$$ {#eq-21-7}
+
+机械应变为
+
+$$
+\boldsymbol\varepsilon_{\mathrm{mech}}
+=
+\boldsymbol\varepsilon(\boldsymbol u)
+-\boldsymbol\varepsilon_{\mathrm{th}}.
+$$ {#eq-21-8}
+
+热弹性应力为
+
+$$
+\boldsymbol\sigma
+=
+\mathbb C:
+\left[
+\boldsymbol\varepsilon(\boldsymbol u)
+-\alpha_T
+(T-T_{\mathrm{ref}})
+\boldsymbol I
+\right].
+$$ {#eq-21-9}
+
+平衡方程为
+
+$$
+-\nabla\cdot\boldsymbol\sigma
+=
+\boldsymbol b
+\quad\text{in }\Omega_u.
+$$ {#eq-21-10}
+
+自由膨胀条件下，结构可以产生位移并保持较小应力。约束膨胀会产生热应力。
+
+## 21.4 各向异性热膨胀
+
+各向异性材料使用热膨胀张量$\boldsymbol\alpha_T$：
+
+$$
+\boldsymbol\varepsilon_{\mathrm{th}}
+=
+\boldsymbol\alpha_T
+(T-T_{\mathrm{ref}}).
+$$ {#eq-21-11}
+
+在材料主坐标系中，
+
+$$
+\widehat{\boldsymbol\alpha}_T
+=
+\operatorname{diag}
+(\alpha_1,\alpha_2,\alpha_3).
+$$ {#eq-21-12}
+
+旋转到全局坐标系：
+
+$$
+\boldsymbol\alpha_T
+=
+\boldsymbol R
+\widehat{\boldsymbol\alpha}_T
+\boldsymbol R^{\mathsf T}.
+$$ {#eq-21-13}
+
+材料 schema 需要保存膨胀系数的张量 shape、坐标系和温度单位。
+
+## 21.5 热子问题的弱形式
+
+设$w$为温度检验函数。热弱形式为
+
+$$
+\begin{aligned}
+&\int_{\Omega_T}
+\rho c_pw
+\frac{\partial T}{\partial t}
+\,d\Omega
++\int_{\Omega_T}
+k\nabla w\cdot\nabla T\,d\Omega\\
+&\quad+
+\int_{\Gamma_h}
+hwT\,d\Gamma
+=
+\int_{\Omega_T}
+wQ\,d\Omega
++\int_{\Gamma_q}
+w\bar q_n\,d\Gamma
++\int_{\Gamma_h}
+hwT_\infty\,d\Gamma.
+\end{aligned}
+$$ {#eq-21-14}
+
+若材料参数依赖位移或应变，可以写为
+
+$$
+k=k(T,\boldsymbol u,\boldsymbol S),
+\qquad
+Q=Q(T,\boldsymbol u,\boldsymbol S).
+$$ {#eq-21-15}
+
+这里$\boldsymbol S$表示材料或接触状态。
+
+在 NML 里，温度相关导热率这种"系数依赖场值"的情形用 `sample` 表达，而不是 `residual`/`jacobian` 槽。下面给出瞬态热公式：常数导热率时直接写 `stif`；依赖温度（或位移）时，用 `sample(... <- ..., layer = iterate)` 把上一迭代层的场值读入中间量，再用于系数。
+
+```nml
+formula heat : domain
+  coor(x, y)
+  unknown(tn)
+  material(ek = 1.0, rho = 1.0, cp = 1.0)
+  parameter(q = 0.0)
+  vol = vol.xy()
+  mass = rho*cp*vol*[tn; tn]
+  stif = ek*vol*([tn/x; tn/x] + [tn/y; tn/y])
+  load = q*vol*[tn]
+end
+```
+
+导热率随温度变化的非线性版本（系数取自上一迭代层）：
+
+```nml
+formula heat_nonlin : domain
+  coor(x, y)
+  unknown(tn)
+  material(ek0 = 1.0, bk = 0.0, rho = 1.0, cp = 1.0)
+  parameter(q = 0.0)
+  vol = vol.xy()
+  sample(tn_old <- tn, layer = iterate)
+  k = ek0*(1.0 + bk*tn_old)
+  mass = rho*cp*vol*[tn; tn]
+  stif = k*vol*([tn/x; tn/x] + [tn/y; tn/y])
+  load = q*vol*[tn]
+end
+```
+
+导热率随位移变化的双向耦合版本（位移经端口 `#mech` 读入）：
+
+```nml
+formula heat_coupled(#mech(u, v)) : domain
+  coor(x, y)
+  unknown(tn)
+  material(ek0 = 1.0, bk = 0.0, rho = 1.0, cp = 1.0)
+  parameter(q = 0.0)
+  vol = vol.xy()
+  k = ek0*(1.0 + bk*u)
+  mass = rho*cp*vol*[tn; tn]
+  stif = k*vol*([tn/x; tn/x] + [tn/y; tn/y])
+  load = q*vol*[tn]
+end
+```
+
+注意：四个贡献槽只有 `mass` / `damp` / `stif` / `load`；非线性靠 `sample` 表达，没有 `residual` / `jacobian` 槽。积分测度因子 `vol` 在每个弱形式项上显式乘一次；笛卡儿坐标下 `vol.xy()` 为 1。
+
+## 21.6 力学子问题的弱形式
+
+设$\boldsymbol v$为位移检验函数。热弹性弱形式为
+
+$$
+\begin{aligned}
+\int_{\Omega_u}
+\boldsymbol\varepsilon(\boldsymbol v):
+\mathbb C:
+\left[
+\boldsymbol\varepsilon(\boldsymbol u)
+-\boldsymbol\varepsilon_{\mathrm{th}}(T)
+\right]d\Omega\\
+=
+\int_{\Omega_u}
+\boldsymbol v\cdot\boldsymbol b\,d\Omega
++\int_{\Gamma_t}
+\boldsymbol v\cdot\bar{\boldsymbol t}\,d\Gamma.
+\end{aligned}
+$$ {#eq-21-16}
+
+定义热载荷泛函
+
+$$
+\ell_{\mathrm{th}}
+(T;\boldsymbol v)
+=
+\int_{\Omega_u}
+\boldsymbol\varepsilon(\boldsymbol v):
+\mathbb C:
+\boldsymbol\varepsilon_{\mathrm{th}}(T)
+\,d\Omega.
+$$ {#eq-21-17}
+
+力学弱形式也可以写为
+
+$$
+a_u(\boldsymbol u,\boldsymbol v)
+=
+\ell_u(\boldsymbol v)
++\ell_{\mathrm{th}}(T;\boldsymbol v).
+$$ {#eq-21-18}
+
+温度场由此进入结构右端或整体残量。
+
+热效应在弱形式里表现为一个附加载荷项：$- \int \beta\Delta T(\delta\varepsilon_{xx}+\delta\varepsilon_{yy})\,d\Omega$，其中 $\beta = E\alpha/(1-2\nu)$。下面 `delheat`（位移公式）与 `selheat`（应力恢复公式）逐字取自编程指南@sec-ch14的热—力耦合家族；差异全在 `load`，刚度一个字没改——这正是热应力的结构特征：温度场作为已知数据进入，不改变系统的算子。
+
+```nml
+formula delheat(#thermal(tn))
+  coor(x, y)
+  unknown(u, v)
+  material(pe = 1.0e10, pv = 0.3, fu = 0.0, fv = 0.0, rou = 0.0, alpha = 0.0, alfa = 1.0e-5)
+
+  // 体积因子。legacy `@l vol.xy n`
+  vol = vol.xy()
+  exx = u/x
+  eyy = v/y
+  exy = u/y + v/x
+  fact = pe/(1.0+pv)/(1.0-pv*2.0)*vol
+  shear = (0.5-pv)
+  ft = (1.0+pv)*pe/(1.0+pv)/(1.0-2.0*pv)*alfa*tn
+
+  mass = rou*vol
+  damp = rou*alpha*vol
+  stif = fact*((1.0-pv)*[exx;exx] + pv*[exx;eyy] + pv*[eyy;exx] + (1.0-pv)*[eyy;eyy]) + shear*fact*[exy;exy]
+  load = [u]*fu*vol + [v]*fv*vol + [exx]*ft*vol + [eyy]*ft*vol
+end
+
+formula selheat(#mechanical(u, v), #thermal(tn))
+  coor(x, y)
+  unknown(dxx, dyy, dxy)
+  material(pe = 1.0e10, pv = 0.3, alfa = 1.0e-5)
+
+  vol = vol.xy()
+  fact = pe/(1.0+pv)/(1.0-2.0*pv)
+  shear = (1.0-2.0*pv)/2.0
+  e = gradv.xy(u, v)
+  exx = e[1, 1]
+  eyy = e[2, 2]
+  exy = e[1, 2] + e[2, 1]
+  ft = (1.0+pv)*pe/(1.0+pv)/(1.0-2.0*pv)*alfa*tn
+  fxx = fact*(1.0-pv)*exx*vol + fact*pv*eyy*vol
+  fyy = fact*pv*exx*vol + fact*(1.0-pv)*eyy*vol
+  fxy = fact*shear*exy*vol
+
+  mass = vol
+  stif = 0.0*[dxx;dxx]
+  load = [dxx]*fxx*vol + [dyy]*fyy*vol + [dxy]*fxy*vol - [dxx]*ft*vol - [dyy]*ft*vol
+end
+```
+
+`delheat` 的 `load` 多了 `[exx]*ft*vol + [eyy]*ft*vol`（热载荷进 `load`，不改刚度）；`selheat` 的 `load` 多了 `- [dxx]*ft*vol - [dyy]*ft*vol`（从总应变里减掉热应变才是机械应力，符号相反）。
+
+## 21.7 积空间与耦合残量
+
+温度空间为$V_T$，位移空间为$\boldsymbol V_u$。系统积空间（product space）为
+
+$$
+\mathbb X
+=
+V_T\times\boldsymbol V_u.
+$$ {#eq-21-19}
+
+耦合残量为
+
+$$
+\mathcal R(T,\boldsymbol u)
+=
+\begin{bmatrix}
+\mathcal R_T(T,\boldsymbol u)\\
+\mathcal R_u(T,\boldsymbol u)
+\end{bmatrix}
+=
+\boldsymbol 0.
+$$ {#eq-21-20}
+
+单向热—力耦合中，
+
+$$
+\frac{\partial\mathcal R_T}
+{\partial\boldsymbol u}
+=
+\boldsymbol 0.
+$$ {#eq-21-21}
+
+双向耦合中，该导数块具有实际作用。NML 不写 `residual`/`jacobian` 槽；后端根据两个计算场公式的依赖关系自动形成四个 Jacobian 块（见 21.18）。
+
+## 21.8 场端口
+
+一个场端口（field port）可以表示为
+
+$$
+\pi
+=
+(\text{producer},\text{consumer},
+\tau,\boldsymbol s,\mathcal U,
+\mathcal D,t,\mathcal O),
+$$ {#eq-21-22}
+
+其中：
+
+- $\tau$为类型；
+- $\boldsymbol s$为 shape；
+- $\mathcal U$为单位；
+- $\mathcal D$为空间支撑；
+- $t$为时间层；
+- $\mathcal O$为拥有关系。
+
+温度端口示例为：
+
+| 属性 | 内容 |
+|---|---|
+| producer | heat model |
+| consumer | elasticity model |
+| type | real scalar field |
+| shape | scalar |
+| unit | K |
+| support | volume |
+| time level | $n+1$ |
+| ownership | heat writes, mechanics reads |
+| transfer | identity 或 projection |
+
+端口相容关系为
+
+$$
+\operatorname{PortMatch}
+=
+\operatorname{TypeMatch}
+\land
+\operatorname{ShapeMatch}
+\land
+\operatorname{UnitMatch}
+\land
+\operatorname{SupportMatch}
+\land
+\operatorname{TimeMatch}.
+$$ {#eq-21-23}
+
+在 NML 中，端口就是场引用：端口名带 `#`（如 `#thermal`、`#mechanical`），端口参数是场内未知量、不带 `#`（如 `tn`、`u, v`）；公式体内直接读分量名。调用点用位置式 `selheat(#b, #a)` 或具名式 `#thermal = #a` 绑定。
+
+## 21.9 耦合依赖图
+
+耦合图（coupling graph）记为
+
+$$
+G=(V,E).
+$$ {#eq-21-24}
+
+节点表示场或物理算子，边表示数据依赖。单向热—力耦合为有向无环图：
+
+```text
+heat source
+  -> temperature
+  -> thermal strain
+  -> stress
+  -> displacement
+```
+
+双向耦合包含环：
+
+```text
+temperature
+  -> material and thermal strain
+  -> displacement and state
+  -> conductivity, geometry or heat source
+  -> temperature
+```
+
+有向无环图可以按拓扑次序执行。强连通分量（strongly connected component）需要整体求解或迭代闭合。
+
+在 `model` 里，依赖边就是计算场之间的端口绑定：温度场 `#a` 经 `#thermal` 进入力学场 `#b`，即形成有向边 `#a -> #b`；双向时再让热场 `#a` 经 `#mech` 依赖 `#b`，就得到环（强连通分量）。
+
+## 21.10 耦合分类
+
+| 类型 | 依赖结构 | 典型算法 |
+|---|---|---|
+| 单向耦合（one-way coupling） | $T\to\boldsymbol u$ | 顺序一次通过 |
+| 双向分区耦合（two-way partitioned coupling） | 双向依赖 | 固定点迭代 |
+| 整体耦合（monolithic coupling） | 联立残量 | 块 Newton |
+| 事件耦合（event coupling） | 状态触发 | 状态机与步长控制 |
+| 多速率耦合（multirate coupling） | 多时间尺度 | 子循环与同步 |
+
+经典小应变热弹性通常采用单向耦合。接触热阻、变形几何、应变相关导热率和机械耗散生热可以形成双向耦合。
+
+## 21.11 单向热—力耦合的 NML 组件
+
+热公式、位移公式与应力恢复公式见 21.5 与 21.6。`delheat` 里的 `tn` 来自端口 `#thermal(tn)`，即温度场产生、力学场只读入。三个计算场、两条依赖边、三句求解，构成编程指南@sec-ch14 `hel` 家族的骨架：
+
+```nml
+model hel
+  coor = xy
+  elem = q4
+  quad = g2
+
+  field
+    #a ell
+      heat
+    end
+
+    #b ell
+      delheat(#thermal = #a)
+    end
+
+    #c str
+      selheat(#mechanical = #b, #thermal = #a)
+    end
+  end
+
+  workflow
+    start(#a)
+    solve(#a)
+    solve(#b, dep = #a)
+    solve(#c, method = str, dep = #b)
+    write(result)
+  end
+end
+```
+
+链式依赖为：`#a`（温度）经 `#thermal` 进入 `#b`（位移），再经 `#mechanical` 进入 `#c`（应力）；温度还直接经 `#thermal` 进入 `#c`。`workflow` 三句——解温度、解位移（声明 `dep = #a`）、恢复应力（声明 `dep = #b`）——顺序即依赖顺序。`write(result)` 不带场参数。
+
+力学公式中的 `tn` 是输入场，其值由温度场 `#a` 产生，通过端口绑定传入，这正是 v0.5 表达"把已计算场传入后续物理场"的方式：`#b ell delheat(#thermal = #a)` 形成依赖边，而不是旧写法的 `inputs { ... }` 块。
+
+## 21.12 单向耦合算法
+
+单向系统的离散矩阵具有下三角结构：
+
+$$
+\begin{bmatrix}
+\boldsymbol A_T&\boldsymbol 0\\
+\boldsymbol C_{uT}&\boldsymbol A_u
+\end{bmatrix}
+\begin{bmatrix}
+\boldsymbol T\\
+\boldsymbol U
+\end{bmatrix}
+=
+\begin{bmatrix}
+\boldsymbol F_T\\
+\boldsymbol F_u
+\end{bmatrix}.
+$$ {#eq-21-25}
+
+顺序求解先计算$\boldsymbol T$，再计算$\boldsymbol U$。在 v0.5 里调度写在 `workflow`：`solve(#a)` 先求温度，`solve(#b, dep = #a)` 再把温度作为端口数据求位移。若两个组件使用相同 mesh 和同一温度空间，该传递由后端按 `identity` 处理，无需在 NML 里写任何 `transfer` 调用。
+
+```nml
+workflow one_way(#a, #b)
+  start(#a)
+  solve(#a)
+  solve(#b, dep = #a)
+  write(result)
+end
+```
+
+"传入已计算温度"由 `#b ell delheat(#thermal = #a)` 的依赖边表达；迭代、求解、状态更新由算法（`ell`/`str`）负责，`workflow` 只排顺序。
+
+## 21.13 双向分区耦合
+
+分区耦合（partitioned coupling）分别调用热求解器和结构求解器。Gauss–Seidel 固定点迭代为
+
+$$
+T^{k+1}
+=
+\mathcal H
+(\boldsymbol u^k),
+$$ {#eq-21-26}
+
+$$
+\boldsymbol u^{k+1}
+=
+\mathcal S
+(T^{k+1}).
+$$ {#eq-21-27}
+
+Jacobi 形式使用同一旧迭代层：
+
+$$
+T^{k+1}
+=
+\mathcal H
+(\boldsymbol u^k),
+\qquad
+\boldsymbol u^{k+1}
+=
+\mathcal S
+(T^k).
+$$ {#eq-21-28}
+
+Gauss–Seidel 形式立即使用最新温度。Jacobi 形式允许两个组件并行执行。
+
+## 21.14 松弛
+
+设组件产生候选值$\widetilde{\boldsymbol X}^{k+1}$，松弛更新（relaxed update）为
+
+$$
+\boldsymbol X^{k+1}
+=
+(1-\omega_k)\boldsymbol X^k
++\omega_k
+\widetilde{\boldsymbol X}^{k+1},
+$$ {#eq-21-29}
+
+其中$0<\omega_k\le1$时称为欠松弛。耦合增量为
+
+$$
+\boldsymbol r^k
+=
+\widetilde{\boldsymbol X}^{k+1}
+-\boldsymbol X^k.
+$$ {#eq-21-30}
+
+Aitken 动态松弛（Aitken dynamic relaxation）的一种向量形式为
+
+$$
+\omega_k
+=
+-\omega_{k-1}
+\frac{
+(\boldsymbol r^{k-1})^{\mathsf T}
+(\boldsymbol r^k-\boldsymbol r^{k-1})
+}{
+\|\boldsymbol r^k-\boldsymbol r^{k-1}\|_2^2
+}.
+$$ {#eq-21-31}
+
+实际实现可以把$\omega_k$限制在预设区间内。
+
+Aitken 的松弛参数$\omega_k$是耦合迭代的持久标量（算法持久状态 `name::state`）。规范 §13.5 允许声明带初始值的持久标量，但当前解析器尚未落地该初始化写法（见 BRIEF「四·补」第三条）；正文讲机制，可运行的版本在 `workflow` 内用一个普通变量维护：
+
+```text
+// 规范写法（当前解析器尚未落地初始值）：
+//   omega::state = 0.5
+// 当前可运行写法：在 workflow 内用普通变量 omega = 0.5 维护松弛参数，
+// 每次迭代按式 (21-31) 更新。
+```
+
+## 21.15 固定点收敛
+
+把一次完整分区迭代写为
+
+$$
+\boldsymbol X^{k+1}
+=
+\mathcal G(\boldsymbol X^k).
+$$ {#eq-21-32}
+
+### 定理21.1 压缩映射下的分区迭代收敛
+
+设$\mathcal G$在闭集$\mathcal X$上满足
+
+$$
+\|
+\mathcal G(\boldsymbol X)
+-\mathcal G(\boldsymbol Y)
+\|
+\le
+q
+\|
+\boldsymbol X-\boldsymbol Y
+\|,
+\qquad
+0\le q<1.
+$$ {#eq-21-33}
+
+则$\mathcal G$存在唯一固定点，任意初值生成的迭代序列收敛到该固定点。
+
+**证明**
+
+Banach 不动点定理直接给出唯一固定点。迭代误差满足
+
+$$
+\|
+\boldsymbol X^{k+1}
+-\boldsymbol X^\star
+\|
+\le
+q
+\|
+\boldsymbol X^k
+-\boldsymbol X^\star
+\|.
+$$
+
+递推得到误差上界$q^{k+1}\|\boldsymbol X^0-\boldsymbol X^\star\|$，并随$k$增加趋于零。证毕。
+
+## 21.16 分区耦合 NML 表达
+
+固定点迭代放在 `workflow`：每轮分别 `solve` 两个场并声明相互 `dep`，直到耦合收敛。收敛判据（温度增量、位移增量、两场残量）由运行期量给出，此处用 `$norm` 取场的范数进行比较——`$` 后接单标识符 `norm` 是允许的外部过程调用。
+
+```nml
+workflow partitioned(#a, #b)
+  start(#a)
+  start(#b)
+  repeat
+    solve(#a, dep = #b)
+    solve(#b, dep = #a)
+    eta_t = $norm(#a)
+    eta_u = $norm(#b)
+    eta = eta_t + eta_u
+  until eta <= tol
+  write(result)
+end
+```
+
+迭代结束后，两个场的材料状态在同一时间层提交——材料历史用 `mhs` 通道保持（见 21.26）。每个输入场带有版本和时间层，由后端按时间层管理，不在 NML 里写 `commit`/`update` 命令。
+
+## 21.17 整体耦合
+
+整体耦合把温度和位移组合为一个未知向量：
+
+$$
+\boldsymbol X
+=
+\begin{bmatrix}
+\boldsymbol T\\
+\boldsymbol U
+\end{bmatrix}.
+$$ {#eq-21-34}
+
+Newton 线性化形成
+
+$$
+\begin{bmatrix}
+\boldsymbol J_{TT}
+&
+\boldsymbol J_{Tu}
+\\
+\boldsymbol J_{uT}
+&
+\boldsymbol J_{uu}
+\end{bmatrix}
+\begin{bmatrix}
+\Delta\boldsymbol T\\
+\Delta\boldsymbol U
+\end{bmatrix}
+=
+-
+\begin{bmatrix}
+\boldsymbol R_T\\
+\boldsymbol R_u
+\end{bmatrix}.
+$$ {#eq-21-35}
+
+四个块为
+
+$$
+\boldsymbol J_{TT}
+=
+\frac{\partial\boldsymbol R_T}
+{\partial\boldsymbol T},
+\qquad
+\boldsymbol J_{Tu}
+=
+\frac{\partial\boldsymbol R_T}
+{\partial\boldsymbol U},
+$$ {#eq-21-36}
+
+$$
+\boldsymbol J_{uT}
+=
+\frac{\partial\boldsymbol R_u}
+{\partial\boldsymbol T},
+\qquad
+\boldsymbol J_{uu}
+=
+\frac{\partial\boldsymbol R_u}
+{\partial\boldsymbol U}.
+$$ {#eq-21-37}
+
+在经典单向热弹性中，$\boldsymbol J_{Tu}=\boldsymbol 0$，而$\boldsymbol J_{uT}$来自热应变。完整双向耦合中四个块都可以具有实际贡献。在 NML 里，双向耦合由两条相互依赖的端口边表达，四个 Jacobian 块由后端按公式依赖自动装配，无需手写 `assemble ... into coupled_residual` 这类命令式语句。
+
+## 21.18 热—力交叉 Jacobian
+
+由@eq-21-9，温度增量引起的应力增量为
+
+$$
+\delta_T\boldsymbol\sigma
+=
+-\mathbb C:
+\boldsymbol\alpha_T
+\delta T
+$$ {#eq-21-38}
+
+其中各向同性情形$\boldsymbol\alpha_T=\alpha_T\boldsymbol I$。力学残量对温度的方向导数为
+
+$$
+\delta_T\mathcal R_u
+=
+-
+\int_{\Omega_u}
+\boldsymbol\varepsilon(\boldsymbol v):
+\mathbb C:
+\boldsymbol\alpha_T
+\delta T
+\,d\Omega.
+$$ {#eq-21-39}
+
+若导热系数依赖体积应变，
+
+$$
+k
+=
+k_0
+\left[
+1+\beta_k
+\operatorname{tr}
+\boldsymbol\varepsilon(\boldsymbol u)
+\right],
+$$ {#eq-21-40}
+
+则热残量对位移的方向导数包含
+
+$$
+\delta_u\mathcal R_T
+\supset
+\int_{\Omega_T}
+\beta_k k_0
+\operatorname{tr}
+\boldsymbol\varepsilon(\delta\boldsymbol u)
+\nabla w\cdot\nabla T\,d\Omega.
+$$ {#eq-21-41}
+
+交叉 Jacobian 表达了一个场的增量如何改变另一个场的残量。`delheat` 中 `load` 含 `ft*tn`（`ft` 与温度成正比）就贡献了 $\boldsymbol J_{uT}$；`heat_coupled` 中 `stif` 含 `k = ek0*(1.0 + bk*u)` 就贡献了 $\boldsymbol J_{Tu}$。
+
+## 21.19 整体耦合的 NML 表达
+
+把温度场与位移场放进同一 `model`，通过相互端口依赖形成强连通分量，再用 `workflow` 的固定点迭代闭合环（非线性迭代由算法 `ell` 在每个 `solve` 内完成，材料历史经 `mhs` 通道保存）：
+
+```nml
+model thermoelastic_monolithic
+  coor = xy
+  elem = q4
+  quad = g2
+
+  field
+    #a ell
+      heat_coupled(#mech = #b)
+    end
+
+    #b ell
+      delheat(#thermal = #a)
+    end
+  end
+
+  workflow
+    start(#a)
+    start(#b)
+    repeat
+      solve(#a, dep = #b)
+      solve(#b, dep = #a)
+      eta_t = $norm(#a)
+      eta_u = $norm(#b)
+      eta = eta_t + eta_u
+    until eta <= tol
+    write(result)
+  end
+end
+```
+
+材料历史在公式体顶层经 `mhs` 通道保存（见 21.26），不在 `workflow` 内书写。
+
+`#a` 经 `#mech = #b` 依赖位移，`#b` 经 `#thermal = #a` 依赖温度，两条边形成环。两个 `unknown` 进入同一混合空间；后端根据公式依赖自动形成四个 Jacobian 块（$\boldsymbol J_{TT}$、$\boldsymbol J_{Tu}$、$\boldsymbol J_{uT}$、$\boldsymbol J_{uu}$），求解由块 Newton 完成。
+
+## 21.20 块求解器与预条件
+
+整体 Jacobian 记为
+
+$$
+\boldsymbol J
+=
+\begin{bmatrix}
+\boldsymbol A&\boldsymbol B\\
+\boldsymbol C&\boldsymbol D
+\end{bmatrix}.
+$$ {#eq-21-42}
+
+关于温度块的 Schur 补为
+
+$$
+\boldsymbol S_u
+=
+\boldsymbol D
+-\boldsymbol C
+\boldsymbol A^{-1}
+\boldsymbol B.
+$$ {#eq-21-43}
+
+块预条件器可以采用：
+
+- 块对角近似；
+- 块三角近似；
+- 热块多重网格与力学块多重网格组合；
+- Schur 补近似；
+- 物理场分裂（field split）；
+- 矩阵自由 Jacobian 作用配合块预条件。
+
+耦合强度和交叉块规模决定块近似的适用性。这些求解器/预条件选择由算法资源与后端配置决定，不在 `model`/`formula` 内书写。
+
+## 21.21 相同 mesh 上的场传递
+
+当热场和位移场使用相同 mesh，温度从热空间$V_T^h$进入力学积分点。若两个空间共享节点和阶数，identity 传递可以直接使用相同自由度值。
+
+力学积分点温度为
+
+$$
+T(\boldsymbol x_q)
+=
+\sum_A
+N_A^T(\boldsymbol x_q)
+T_A.
+$$ {#eq-21-44}
+
+温度梯度为
+
+$$
+\nabla T(\boldsymbol x_q)
+=
+\sum_A
+\nabla N_A^T(\boldsymbol x_q)
+T_A.
+$$ {#eq-21-45}
+
+即使 mesh 相同，热空间与力学空间也可能具有不同阶数。此时通过几何定位和源空间插值在目标积分点求值——这一步由后端按端口的传递语义完成，NML 只声明端口依赖（如 `#thermal = #a`），不写显式传递调用。
+
+## 21.22 不同 mesh 上的场传递
+
+设热 mesh 为$\mathcal M_T$，力学 mesh 为$\mathcal M_u$。场传递算子为
+
+$$
+\mathcal P_{T\to u}:
+V_T^h
+\longrightarrow
+V_u^h.
+$$ {#eq-21-46}
+
+常用传递方式包括：
+
+| 传递方式 | 主要性质 | 典型用途 |
+|---|---|---|
+| 点插值 | 目标点取源场值 | 光滑温度场 |
+| 最近实体 | 实现简洁 | 分片常值材料或状态 |
+| L2投影 | L2意义最优 | 不同阶空间 |
+| 保守重映射 | 保持积分总量 | 热源、能量与通量 |
+| mortar | 接口弱连续 | 非匹配界面 |
+
+L2 投影求$T_u\in V_u^h$，使
+
+$$
+\int_{\Omega_u}
+w_uT_u\,d\Omega
+=
+\int_{\Omega_u}
+w_u
+\mathcal I_{T\to u}T_T
+\,d\Omega
+\quad
+\forall w_u\in V_u^h.
+$$ {#eq-21-47}
+
+代数系统为
+
+$$
+\boldsymbol M_u
+\boldsymbol T_u
+=
+\boldsymbol C_{uT}
+\boldsymbol T_T.
+$$ {#eq-21-48}
+
+跨 mesh 传递在 v0.5 中由两个独立 `model`（分别绑定各自的 mesh）通过端口连接，传递方式（identity、插值、L2 投影、保守重映射）由项目/后端按端口语义配置，NML 不提供 `transfer { ... }` 资源。两个模型如下：
+
+```nml
+model heat_on_thermal_mesh
+  coor = xy
+  elem = q4
+  quad = g2
+
+  field
+    #a ell
+      heat
+    end
+  end
+
+  workflow
+    start(#a)
+    solve(#a)
+    write(result)
+  end
+end
+
+model mechanics_on_mechanical_mesh
+  coor = xy
+  elem = q4
+  quad = g2
+
+  field
+    #b ell
+      delheat(#thermal = #a)
+    end
+  end
+
+  workflow
+    start(#b)
+    solve(#b, dep = #a)
+    write(result)
+  end
+end
+```
+
+`#b ell delheat(#thermal = #a)` 声明力学场从温度场 `#a` 读温度；当 `#a` 与 `#b` 处于不同 mesh 时，后端按项目声明的传递方式在积分点求温度值。
+
+## 21.23 传递性质
+
+常数保持（constant preservation）要求
+
+$$
+\mathcal P\boldsymbol 1
+=
+\boldsymbol 1.
+$$ {#eq-21-49}
+
+积分保持（integral preservation）要求
+
+$$
+\int_{\Omega_u}
+\mathcal Pq_T\,d\Omega
+=
+\int_{\Omega_T}
+q_T\,d\Omega.
+$$ {#eq-21-50}
+
+线性场保持可以写为
+
+$$
+\mathcal P
+(a+\boldsymbol b\cdot\boldsymbol x)
+=
+a+\boldsymbol b\cdot\boldsymbol x.
+$$ {#eq-21-51}
+
+传递差可以按目标空间范数计算：
+
+$$
+\eta_{\mathrm{transfer}}
+=
+\frac{
+\|T_{\mathrm{reference}}
+-\mathcal P T_T\|_{L^2(\Omega_u)}
+}{
+\max(
+\|T_{\mathrm{reference}}\|_{L^2(\Omega_u)},
+\varepsilon
+)
+}.
+$$ {#eq-21-52}
+
+热应变依赖温度值，热流与某些反馈项还依赖温度梯度。项目需要分别说明值传递与梯度处理——这些由后端按所选传递方式保证，并在结果中报告传递差（见 21.33）。
+
+## 21.24 跨 mesh 传递的配置表达
+
+第22节展示了两个独立 `model` 通过端口连接。传递方式本身不写在 NML 语法里，而由项目/后端按端口语义配置。其概念身份（源 mesh、目标 mesh、空间资源、方法、保持性质）可以用如下项目配置表示（**不是 NML 语法**，后端专用规范规定具体字段）：
+
+```text
+transfer thermal_to_mechanical:
+  source        = heat_on_thermal_mesh.#a(tn)
+  target        = mechanics_on_mechanical_mesh.#b
+  method        = l2_projection
+  preserve      = [constant, integral]
+  source_support  = thermal_domain
+  target_support  = mechanical_domain
+  source_time    = current
+  target_time     = current
+```
+
+`transfer` 资源进入 N-IR 依赖图和运行时计划；源 mesh、目标 mesh、空间资源、方法和保持性质构成传递身份。运行期先求热场，再把温度按上述方式传送到力学积分点，最后 `solve(#b, dep = #a)`。
+
+## 21.25 多速率时间推进
+
+热扩散与结构动力学可能具有不同时间尺度。设热步长为$\Delta t_T$，结构步长为$\Delta t_u$，并满足
+
+$$
+\Delta t_T
+=
+m\Delta t_u.
+$$ {#eq-21-53}
+
+一个热时间步内执行$m$个结构子步：
+
+$$
+t_{n,j}
+=
+t_n+j\Delta t_u,
+\qquad
+j=0,\ldots,m.
+$$ {#eq-21-54}
+
+温度可以在结构子步上保持、线性插值或使用高阶时间重构：
+
+$$
+T(t_{n,j})
+\approx
+\left(
+1-\frac{j}{m}
+\right)T^n
++\frac{j}{m}T^{n+1}.
+$$ {#eq-21-55}
+
+多速率算法需要明确：
+
+- 同步点；
+- 子步数量；
+- 输入场时间插值；
+- 组件状态提交；
+- 事件位置；
+- 输出时间网格。
+
+这些由 `workflow` 的循环与运行期时间变量（`runtime(dt)` 等，在 `algorithm` 内只读、在 `workflow` 内可覆盖）组织，不在 `model` 层书写。
+
+## 21.26 时间层与状态
+
+耦合状态写为
+
+$$
+\boldsymbol\Sigma_c
+=
+(T,\boldsymbol U,\boldsymbol V,\boldsymbol A,
+\boldsymbol S_T,\boldsymbol S_u,
+\mathcal P,k_c,t).
+$$ {#eq-21-56}
+
+$k_c$为耦合迭代计数。一次候选时间步形成
+
+$$
+\boldsymbol\Sigma_n^{\mathrm{committed}}
+\longrightarrow
+\boldsymbol\Sigma_{n+1,k}^{\mathrm{trial}}.
+$$ {#eq-21-57}
+
+满足组件条件和耦合条件后，
+
+$$
+\boldsymbol\Sigma_{n+1,k}^{\mathrm{trial}}
+\longrightarrow
+\boldsymbol\Sigma_{n+1}^{\mathrm{committed}}.
+$$ {#eq-21-58}
+
+时间步重做时恢复
+
+$$
+\boldsymbol\Sigma_{n+1,k}^{\mathrm{trial}}
+\longrightarrow
+\boldsymbol\Sigma_n^{\mathrm{committed}}.
+$$ {#eq-21-59}
+
+温度、位移、速度、加速度、材料状态、传递状态和松弛历史需要保持相同时间身份。材料状态通过 `mhs` 通道持久保存——`read(mhs, mstate)` / `write(mhs, mstate)` 只能写在公式体顶层（积分点循环的位置发射语义），不能写在 `workflow` 里：
+
+```nml
+formula heat_state(#mech(u, v)) : domain
+  coor(x, y)
+  unknown(tn)
+  material(ek0 = 1.0, bk = 0.0, rho = 1.0, cp = 1.0)
+  parameter(q = 0.0)
+  vol = vol.xy()
+  read(mhs, mstate)
+  k = ek0*(1.0 + bk*mstate)
+  mass = rho*cp*vol*[tn; tn]
+  stif = k*vol*([tn/x; tn/x] + [tn/y; tn/y])
+  load = q*vol*[tn]
+  write(mhs, mstate)
+end
+```
+
+提交与重做由后端按时间层管理，NML 不写 `commit`/`update` 命令。
+
+## 21.27 耦合收敛准则
+
+温度增量指标为
+
+$$
+\eta_T^k
+=
+\frac{
+\|T^{k+1}-T^k\|
+}{
+T_{\mathrm{scale}}
+}.
+$$ {#eq-21-60}
+
+位移增量指标为
+
+$$
+\eta_u^k
+=
+\frac{
+\|\boldsymbol u^{k+1}
+-\boldsymbol u^k\|
+}{
+U_{\mathrm{scale}}
+}.
+$$ {#eq-21-61}
+
+耦合残量指标为
+
+$$
+\eta_R^k
+=
+\max
+\left(
+\frac{\|\mathcal R_T\|}{R_{T,\mathrm{scale}}},
+\frac{\|\mathcal R_u\|}{R_{u,\mathrm{scale}}}
+\right).
+$$ {#eq-21-62}
+
+综合条件可以写为
+
+$$
+\eta_c^k
+=
+\max
+(\eta_T^k,\eta_u^k,\eta_R^k)
+\le
+\tau_c.
+$$ {#eq-21-63}
+
+尺度、范数、容差和最大迭代数需要进入运行配置（21.31）。在 `workflow` 里，这些指标用运行期量（如 21.16 的 `$norm(#a)`）与 `tol_t`/`tol_u` 比较，构成 `repeat ... until` 的终止条件。
+
+## 21.28 热力学势与系统能量
+
+线性热弹性自由能密度可以写为
+
+$$
+\psi
+(\boldsymbol\varepsilon,T)
+=
+\frac12
+\left[
+\boldsymbol\varepsilon
+-\boldsymbol\varepsilon_{\mathrm{th}}(T)
+\right]
+:
+\mathbb C
+:
+\left[
+\boldsymbol\varepsilon
+-\boldsymbol\varepsilon_{\mathrm{th}}(T)
+\right]
++\psi_T(T).
+$$ {#eq-21-64}
+
+应力由
+
+$$
+\boldsymbol\sigma
+=
+\frac{\partial\psi}
+{\partial\boldsymbol\varepsilon}
+$$ {#eq-21-65}
+
+得到。系统能量账可以表示为
+
+$$
+\Delta E_{\mathrm{thermal}}
++\Delta E_{\mathrm{mechanical}}
+=
+Q_{\mathrm{external}}
++W_{\mathrm{external}}
+-D_{\mathrm{conduction}}
+-D_{\mathrm{mechanical}}
++\varepsilon_{\mathrm{transfer}}
++\varepsilon_{\mathrm{solve}}.
+$$ {#eq-21-66}
+
+这里$\varepsilon_{\mathrm{transfer}}$和$\varepsilon_{\mathrm{solve}}$记录离散传递与数值求解形成的平衡差。
+
+## 21.29 综合算例定义
+
+考虑二维矩形板：
+
+- 左边界施加温度或热流；
+- 右边界对流换热；
+- 下边界提供结构支撑；
+- 板内具有体热源；
+- 温度引起热膨胀；
+- 材料采用平面应变或平面应力；
+- 热场与结构场可以共享 mesh，也可以使用两个 mesh。
+
+主要参数包括：
+
+| 类别 | 参数 |
+|---|---|
+| 热学 | $\rho,c_p,k,h,T_\infty,Q$ |
+| 力学 | $E,\nu,\alpha_T,T_{\mathrm{ref}}$ |
+| 时间 | $\Delta t_T,\Delta t_u,t_f$ |
+| 耦合 | one-way、partitioned 或 monolithic |
+| 传递 | identity、interpolation 或 L2 projection |
+| 求解器 | 热块、力学块、耦合块配置 |
+
+主要输出包括：
+
+- 温度与热流；
+- 位移与应变；
+- 热应变与机械应变；
+- 应力与反力；
+- 热量平衡与机械功；
+- 耦合迭代历史；
+- 传递差；
+- mesh 与时间步细化结果。
+
+## 21.30 完整项目目录
+
+```text
+thermoelastic_project/
+  model/
+    heat_component.nml
+    elasticity_component.nml
+    thermoelastic_monolithic.nml
+    coupling.nml
+  mesh/
+    shared_mesh.msh
+    thermal_mesh.msh
+    mechanical_mesh.msh
+  data/
+    thermal_material.toml
+    mechanical_material.toml
+    thermal_boundary.toml
+    mechanical_boundary.toml
+  run/
+    one_way.toml
+    partitioned.toml
+    monolithic.toml
+    two_mesh.toml
+    mesh_sequence.toml
+    time_sequence.toml
+  results/
+    one_way/
+    partitioned/
+    monolithic/
+    two_mesh/
+  metadata/
+    model-summary.json
+    coupling-graph.json
+    transfer-summary.json
+    n-ir.json
+    backend-ir.json
+    build-summary.json
+```
+
+`model/` 下是 NML 模型与公式；`mesh/`、`data/`、`run/` 是运行数据，不进入 `model`；`metadata/` 下的 `n-ir.json`、`backend-ir.json`、`build-summary.json` 等是完整构建生成的构建证据链（`manifest`），不是手写配置。
+
+## 21.31 运行配置示例
+
+运行配置（耦合方法、松弛、传递、时间、求解器、输出）属于后端/项目层，不是 NML 语法。下面用 TOML 表示其概念内容（具体字段由后端专用规范规定）：
+
+```toml
+[project]
+entry = "thermoelastic_partitioned"
+
+[coupling]
+method = "gauss_seidel"
+relaxation = "aitken"
+initial_relaxation = 0.5
+minimum_relaxation = 0.1
+maximum_relaxation = 1.0
+relative_tolerance = 1.0e-8
+maximum_iterations = 50
+
+[transfer]
+temperature = "l2_projection"
+preserve = ["constant", "integral"]
+
+[time]
+thermal_step = 1.0e-2
+mechanical_substeps = 2
+final_time = 1.0
+
+[solver.thermal]
+method = "cg"
+preconditioner = "amg"
+
+[solver.mechanical]
+method = "cg"
+preconditioner = "amg"
+
+[output]
+fields = [
+  "temperature",
+  "heat_flux",
+  "displacement",
+  "thermal_strain",
+  "stress",
+  "reaction"
+]
+```
+
+## 21.32 综合执行路径
+
+完整分区执行流程为：
+
+1. 读取两个组件、mesh、材料与边界数据；
+2. 建立温度空间和位移空间；
+3. 建立场端口与传递算子；
+4. 初始化温度、位移、速度和材料状态；
+5. 进入时间步；
+6. 从已提交状态开始耦合迭代；
+7. 求热子问题；
+8. 传递 temperature；
+9. 通过端口把 temperature 送入力学子问题；
+10. 求结构子问题；
+11. 更新松弛参数；
+12. 计算温度增量、位移增量和耦合残量；
+13. 满足条件后提交全部状态；
+14. 输出场、能量、接口量和时间记录；
+15. 保存继续运行状态；
+16. 进入下一时间步。
+
+整体耦合流程在每次 Newton 迭代中同时装配两个残量与四个 Jacobian 块——由后端按 `model` 的依赖与公式自动完成，`workflow` 只需用 `repeat ... until` 表达迭代闭合。
+
+## 21.33 结果解释
+
+### 21.33.1 温度与热流
+
+检查温度范围、热流方向、边界热量和全局热平衡。
+
+### 21.33.2 热应变与机械应变
+
+总应变分解为
+
+$$
+\boldsymbol\varepsilon
+=
+\boldsymbol\varepsilon_{\mathrm{mech}}
++\boldsymbol\varepsilon_{\mathrm{th}}.
+$$ {#eq-21-67}
+
+输出应明确每个分量属于哪一种应变。
+
+### 21.33.3 应力与反力
+
+自由膨胀区域的应力通常较小。约束区域和温度梯度区域会形成较大热应力。反力与外载、热膨胀约束共同相关。
+
+### 21.33.4 耦合历史
+
+报告每个时间步的：
+
+- 耦合迭代次数；
+- 松弛参数；
+- 温度增量；
+- 位移增量；
+- 两个组件残量；
+- 传递差；
+- 时间步重做次数。
+
+### 21.33.5 算法比较
+
+单向、分区和整体结果比较应使用相同 mesh、材料、时间步、边界条件和输出点。对具有相同数学模型的情形，可计算
+
+$$
+\eta_{\mathrm{alg}}
+=
+\frac{
+\|\boldsymbol X_{\mathrm{partitioned}}
+-\boldsymbol X_{\mathrm{monolithic}}\|
+}{
+\max(
+\|\boldsymbol X_{\mathrm{monolithic}}\|,
+\varepsilon
+)
+}.
+$$ {#eq-21-68}
+
+## 21.34 逐层细化
+
+耦合项目适合分别开展：
+
+1. 热 mesh 细化；
+2. 力学 mesh 细化；
+3. 两个 mesh 同步细化；
+4. 热时间步细化；
+5. 结构子步细化；
+6. 耦合容差收紧；
+7. 传递方法比较；
+8. 分区与整体算法比较。
+
+总结果差可以概念性分解为
+
+$$
+\eta_{\mathrm{total}}
+\lesssim
+\eta_{\mathrm{thermal\ space}}
++\eta_{\mathrm{mechanical\ space}}
++\eta_{\mathrm{time}}
++\eta_{\mathrm{transfer}}
++\eta_{\mathrm{coupling}}
++\eta_{\mathrm{solver}}.
+$$ {#eq-21-69}
+
+逐项细化有助于识别主导误差来源。
+
+## 21.35 常见现象与排查
+
+### 21.35.1 热应力符号相反
+
+**表现：** 升温受约束区域出现与理论方向相反的应力。
+
+**处理：** 检查热应变符号、参考温度、膨胀系数、应力约定和温度单位。
+
+### 21.35.2 温度场传入后数值尺度异常
+
+**表现：** 结构场产生极大的热应变。
+
+**处理：** 检查 K 与摄氏度的差值使用、绝对温度与温差、单位换算和端口 schema。
+
+### 21.35.3 分区迭代振荡
+
+**表现：** 温度与位移增量在相邻迭代间交替变化。
+
+**处理：** 使用欠松弛、Aitken 方法、较小时间步、Gauss–Seidel 次序或整体耦合。
+
+### 21.35.4 两个 mesh 之间出现空值
+
+**表现：** 目标积分点缺少源 mesh 定位结果。
+
+**处理：** 检查两个域的空间覆盖、几何容差、边界点归属和外推策略。
+
+### 21.35.5 分区与整体结果差异较大
+
+**表现：** 相同目标时间的场量差异明显。
+
+**处理：** 收紧耦合容差，检查时间层、交叉 Jacobian、传递方法、状态提交和材料更新。
+
+### 21.35.6 继续运行后耦合历史变化
+
+**表现：** 接续后的松弛参数或迭代序列发生跳变。
+
+**处理：** 保存并读取耦合迭代历史、Aitken 残量、时间层、传递状态和各组件材料状态（经 `mhs` 通道）。
+
+## 21.36 练习与综合实践（Exercises and Projects）
+
+### 练习21.1 热应变
+
+从各向同性自由膨胀推导@eq-21-7，并说明参考温度的作用。
+
+### 练习21.2 热载荷
+
+由@eq-21-16推导热载荷泛函@eq-21-17，并写出二维平面应变下的 Voigt 形式。
+
+### 练习21.3 依赖图
+
+分别为单向热弹性、应变相关导热和耗散生热画出场依赖图，并找出强连通分量。
+
+### 练习21.4 分区迭代
+
+比较 Jacobi 与 Gauss–Seidel 迭代的数据时间层和并行性。
+
+### 练习21.5 Aitken 松弛
+
+给定三组耦合残量向量，使用@eq-21-31计算动态松弛参数。
+
+### 练习21.6 整体 Jacobian
+
+为$k=k(T,\operatorname{tr}\varepsilon)$的热—力系统写出四个 Jacobian 块的来源。
+
+### 练习21.7 L2 投影
+
+从@eq-21-47推导传递矩阵系统@eq-21-48，并说明常数保持条件。
+
+### 练习21.8 多速率
+
+设计$\Delta t_T=4\Delta t_u$的时间表，列出温度插值、结构子步和同步点。
+
+### 综合实践24.A 单向热弹性
+
+在共享 mesh 上计算受约束矩形板的瞬态温升与热应力。输出温度、热流、位移、热应变、应力、反力和系统能量。模型可基于 21.11 的 `hel`：温度场 `#a` 经 `#thermal` 进入位移场 `#b`，`workflow` 顺序 `solve(#a)` 再 `solve(#b, dep = #a)`。
+
+### 综合实践24.B 分区与整体比较
+
+引入应变相关导热率（见 21.5 的 `heat_coupled`），分别使用分区 Gauss–Seidel（21.16 `workflow partitioned`）、Aitken 加速和整体 `repeat ... until` 迭代（21.19 `thermoelastic_monolithic`）。比较：
+
+- 最终场量；
+- 耦合迭代次数；
+- 线性迭代次数；
+- 阶段时间；
+- 峰值内存；
+- 系统能量差；
+- mesh 与时间步细化趋势。
+
+### 综合实践24.C 双 mesh 传递
+
+为热场和结构场建立不同 mesh（见 21.22 两个独立 `model`）。比较点插值与 L2 投影，计算常数保持、积分保持、传递差和最终热应力差。
+
+## 21.37 本章学习检查表（Learning Checklist）
+
+- [ ] 我能建立热方程与热弹性方程；
+- [ ] 我能从温度构造热应变与热应力；
+- [ ] 我能推导两个子问题的弱形式；
+- [ ] 我能定义类型、shape、单位、支撑和时间层完整的场端口；
+- [ ] 我能使用依赖图区分单向与双向耦合；
+- [ ] 我能用端口依赖（`#thermal = #a`、`dep = #a`）把已计算温度场传入力学场；
+- [ ] 我能编写单向顺序耦合 `workflow`；
+- [ ] 我能建立分区固定点迭代与松弛；
+- [ ] 我能说明整体残量和四块 Jacobian（由后端按依赖自动形成）；
+- [ ] 我能选择块求解器和预条件器；
+- [ ] 我能在相同 mesh 和不同 mesh 之间传递温度；
+- [ ] 我能说明常数保持、积分保持和 L2 投影；
+- [ ] 我能组织多速率时间推进与状态提交；
+- [ ] 我能从能量、接口量和细化结果阅读耦合系统。
+
+## 21.38 本章小结（Chapter Summary）
+
+热—力耦合以温度、热应变、应力和位移为主线。单向模型先求温度，再通过端口依赖把已计算场传入力学场（如 `hel`：`#a` 经 `#thermal` 进 `#b`，顺序 `solve`）。双向模型把材料、几何、接触或耗散反馈加入热残量。
+
+分区耦合复用独立组件，并通过固定点迭代、松弛和 Aitken 方法闭合场依赖环（在 `workflow` 内用 `repeat ... until` 表达）。整体耦合把温度与位移放入同一未知向量，并形成包含四个导数块的 Newton 系统——这些块由后端按两个计算场公式的依赖自动装配，NML 不写 `residual`/`jacobian` 槽，也不用 `assemble ... into` 这类命令式语句。
+
+同 mesh 传递可以直接在目标积分点求源场值；不同 mesh 传递使用插值、L2 投影、保守重映射或 mortar 方法，由项目/后端按端口语义配置，NML 不提供 `transfer` 资源。常数保持、积分保持和传递差描述传递质量。材料历史经 `mhs` 通道持久保存。
+
+完整 NML 项目把组件、场端口、依赖边、耦合 `workflow`、时间状态、材料状态和系统输出组织为统一工程。第四篇由此完成从单场典型方程到多物理场综合应用的学习路径。

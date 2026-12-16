@@ -1,0 +1,33 @@
+# 篇章导读（Part Guide） {#part-2}
+
+第二篇系统介绍NML的语言结构。四层体系（four-layer architecture）把数学公式、计算模型、数值算法和执行流程组织为可组合资源。
+
+学习路径为：
+
+```text
+第5章 设计原则与四层体系
+  → 第6章 源程序、名称、类型与形状
+  → 第7章 formula、unknown、端口与贡献槽
+  → 第8章 model、计算场、资源与依赖图
+  → 第9章 algorithm、装配与求解
+  → 第10章 workflow、时间推进与多场调度
+  → 第11章 function、标准库与资源系统
+```
+
+本篇完成后，读者能够阅读完整NML项目，设计资源名称与接口，检查类型（type）和形状（shape），并使用计算场依赖图（field dependency graph）表达多物理场数据流。
+
+## 核心术语（Core Terms）
+
+| NML词汇 | English Role | 中文作用 |
+|---|---|---|
+| `formula` | mathematical formula | 表达局部弱形式贡献 |
+| `model` | computational model | 连接计算场、网格、公式与边界 |
+| `algorithm` | numerical algorithm | 组织装配、方程求解与状态更新 |
+| `workflow` | execution workflow | 组织初始化、循环、调度与输出 |
+| `unknown` | unknown declaration | 声明当前公式求解的未知量 |
+| `#port` | field port | 接收其他计算场提供的量 |
+| `material` | material declaration | 声明材料性质参数 |
+| `parameter` | parameter declaration | 声明固定数值参数 |
+| `solution` | solution block | 保存求解结果并更新状态 |
+
+`unknown` 声明的是公式**自己要求解**的量；从别的计算场读进来的量走**端口**（`#port(...)`）——两者是不同机制，不能互换。

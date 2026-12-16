@@ -1,0 +1,777 @@
+# 第十章 `workflow`：时间推进（Time Integration）、迭代（Iteration）与多场调度（Multiphysics Scheduling） {#sec-ch10}
+
+## 本章学习目标（Learning Objectives）
+
+完成本章后，读者能够：
+
+1. 说明`workflow`在NML四层体系中的职责；
+2. 编写独立执行流程（standalone workflow）和模型内嵌执行流程（embedded workflow）；
+3. 使用`start`、`solve`、`read`、`write`和`log`组织计算步骤；
+4. 使用条件、循环和运行时值覆盖表达时间推进与迭代；
+5. 设计固定步长、自适应步长和非线性求解流程；
+6. 表达单向耦合、双向耦合、分区耦合和整体耦合；
+7. 说明为什么场间传递不写显式transfer调用；
+8. 根据依赖图建立稳定、清晰、可复用的调度顺序。
+
+## 10.1 `workflow`的角色
+
+`workflow`描述求解任务的执行顺序（execution order）。它把计算场、数值算法、数据读写和状态管理组织成完整计算过程。
+
+四层对象具有清楚的职责分工：
+
+| 对象 | 英文名称 | 核心问题 |
+|---|---|---|
+| `formula` | formula | 局部数学贡献是什么 |
+| `model` | computational model | 计算场和资源如何连接 |
+| `algorithm` | numerical algorithm | 离散方程如何装配、求解和更新 |
+| `workflow` | execution workflow | 各项计算按照什么顺序执行 |
+
+一个执行流程可以表示为状态变换序列
+
+$$
+S_0 \xrightarrow{\Phi_1} S_1
+\xrightarrow{\Phi_2} \cdots
+\xrightarrow{\Phi_m} S_m,
+$$ {#eq-10-1}
+
+其中，$S_i$为计算状态（computational state），$\Phi_i$为一次启动、求解、读写或更新操作。
+
+对于瞬态多物理场问题，状态可写为
+
+$$
+S_n=
+\left(
+t_n,\Delta t_n,
+u_n^{(1)},\ldots,u_n^{(q)},
+h_n
+\right),
+$$ {#eq-10-2}
+
+其中，$u_n^{(i)}$表示第$i$个物理场，$h_n$表示历史量。
+
+## 10.2 声明语法
+
+独立执行流程的语法为：
+
+```ebnf
+workflow_decl =
+  "workflow" ident
+  [ "(" [ workflow_param_list ] ")" ]
+  nl { workflow_item nl } "end" ;
+
+workflow_param = field_name | ident [ "=" expr ] ;
+
+workflow_item =
+    workflow_call
+  | start_stmt
+  | solve_stmt
+  | io_stmt
+  | log_stmt
+  | assignment
+  | control_stmt ;
+```
+
+参数表里有两类条目：**场参数**（`#a`）与**数值参数**（带默认值的`ident = expr`）。这与`algorithm`不同——算法声明的参数表只出现场端口。
+
+最小执行流程，逐字取自标准库：
+
+```nml
+workflow imp(#a)
+  start(#a)
+  solve(#a)
+end
+```
+
+带数值参数的形式：
+
+```text
+workflow transient_run(
+  #a,
+  end_time = 1.0,
+  dt = 0.01,
+  output_interval = 10
+)
+  ...
+end
+```
+
+调用方可以覆盖默认值：
+
+```nml
+transient_run(#a, end_time = 5.0, dt = 0.002)
+```
+
+### 10.2.1 独立流程与内嵌流程
+
+独立执行流程具有名称，可以由模型、项目入口或其他流程调用。它适合表达可复用的时间循环、参数扫描和多场调度。
+
+模型内嵌执行流程直接位于`model`中：
+
+```nml
+model steady_heat
+  coor = xy
+  elem = q4
+  quad = g2
+
+  field
+    #a ell
+      heat_domain
+    end
+  end
+
+  workflow
+    start(#a)
+    solve(#a)
+    write(result)
+  end
+end
+```
+
+内嵌流程适合单一入口的小型模型，独立流程适合多个模型共享的计算策略。
+
+`workflow`块是`model`体内唯一允许写调度原语的位置——`model`顶层只允许声明性属性。
+
+## 10.3 基本执行语句
+
+### 10.3.1 `start`：建立初始状态
+
+`start`建立计算场的初始状态（initial state）：
+
+```nml
+start(#a)
+```
+
+它可以带method选择启动所用的算法资源：
+
+```nml
+start(#a, method = explm)
+```
+
+初值本身由`algorithm`的`initial(...)`声明与项目输入共同决定，不是`start`的参数——`start`只发起"把这个场初始化到$t=0$状态"这个动作。
+
+### 10.3.2 `solve`：执行一次求解
+
+`solve`触发计算场绑定的算法：
+
+```nml
+solve(#a)
+```
+
+带算法选择与依赖声明：
+
+```nml
+solve(#b, method = exp, dep = #a)
+```
+
+`solve`的两个具名参数：
+
+| 参数 | 含义 |
+|---|---|
+| `method` | 本次调用使用的算法资源名；省略时用场头绑定的算法 |
+| `dep` | 本场求解所依赖的计算场；显式声明依赖边 |
+
+一次`solve`调用包含四个主要步骤：
+
+1. 读取依赖与本场当前状态；
+2. 执行算法的预计算阶段；
+3. 形成并求解离散方程；
+4. 由`solution`段更新状态。
+
+**`solve`不接受`dt`、`time`、`tolerance`之类的任意具名参数。** 时间步长通过`runtime`变量传递（§10.5），容差与迭代上限属于算法与后端配置。这条限制是有意的：它把"数值策略"留在算法层，把"调用几次"留在流程层。
+
+### 10.3.3 `read`与`write`：逻辑域读写
+
+NML的I/O面向**逻辑数据域**，不面向文件路径：
+
+```nml
+read(mesh)
+read(mat, ek, rho)
+read(bc)
+write(result)
+```
+
+| 域 | 含义 |
+|---|---|
+| `sys` | 系统与分析控制参数 |
+| `mesh` | 网格拓扑与坐标 |
+| `mat` | 材料参数 |
+| `bc` | 边界条件 |
+| `result` | 输出场与派生结果 |
+| `log` | 诊断输出 |
+| `unod` | 计算场局部持久状态（`read(unod, U)`） |
+| `mhs` | 材料历史持久状态（`read(mhs, str)`） |
+
+具体文件格式（GiD、VTK、文本文件等）属于后端绑定，不属于核心语法。流程正文只表达"从哪个域读、往哪个域写"。
+
+### 10.3.4 `log`：记录运行信息
+
+```nml
+log(info, "time step reduced", time, dt)
+```
+
+日志级别为`info`、`warn`、`warning`、`error`。日志项优先使用结构化数据，便于终端显示、文件保存和后处理。
+
+## 10.4 控制流（Control Flow）
+
+`workflow`使用通用控制语句表达执行逻辑。控制流是**跨资源共享**的语言能力，不是workflow私有的：公式的本构分支、算法的解更新分支、workflow的时间循环用的是同一套`if` / `for` / `while` / `repeat` / `match`。
+
+### 10.4.1 条件语句
+
+```nml
+if error_indicator <= tolerance
+  accepted = true
+else
+  dt = dt * 0.5
+end
+```
+
+条件表达式的类型为`bool`。
+
+### 10.4.2 计数循环
+
+```nml
+for i in 1:nstep
+  solve(#a)
+end
+```
+
+`for`的迭代对象必须是整数范围`lo:hi`，步长恒为`1`，范围是闭区间。**没有**`lo:step:hi`三分量写法。
+
+### 10.4.3 条件循环
+
+```nml
+while time < end_time
+  solve(#a)
+  time = time + dt
+end
+```
+
+`while`适合终止条件由运行状态决定的过程。
+
+### 10.4.4 后检查循环
+
+```nml
+repeat
+  solve(#a)
+  err = $norm(#a)
+until err <= tolerance
+```
+
+`repeat`至少执行一次循环体，适合增量求解和残量更新。
+
+### 10.4.5 模式选择
+
+```nml
+match run_mode
+  case steady
+    solve(#a)
+  case transient
+    transient_run(#a, end_time = end_time)
+  default
+    log(error, "unsupported run mode", run_mode)
+end
+```
+
+`match`是运行期按值分派，对应后端`select case`。
+
+## 10.5 运行时值的临时覆盖
+
+时间推进常常需要"这一步用更小的步长"。做法是声明`runtime`变量后**直接改写**，用完恢复：
+
+```nml
+workflow cbs(#a, #b)
+  runtime(dt)
+  start(#a)
+  solve(#a)
+  n = 10
+  dt0 = dt
+  dt = dt / n
+  for i in 1:n
+    solve(#b, method = exp, dep = #a)
+  end
+  dt = dt0
+end
+```
+
+这是CBS分步算法的实际写法（逐字取自标准库）。要点：
+
+- `runtime(dt)`在`workflow`内声明，且**在`workflow`内可写**；
+- `dt0 = dt`保存原值，`dt = dt / n`改小，子循环结束后`dt = dt0`恢复；
+- 子循环里每次`solve`都用同一个（已改小的）`dt`。
+
+**为什么`runtime`只在`workflow`可写**：公式与算法内的`runtime`量是只读的。如果公式能改`dt`，同一个时间步内不同积分点就会看到不同的步长。可写性约束是语言级的：
+
+| 位置 | `runtime` 可写性 |
+|---|---|
+| formula | 只读 |
+| algorithm | 只读 |
+| workflow | **可写** |
+| function | 只读 |
+
+规范另有一个`with name = expr ... end`块用于临时覆盖并在块退出时自动恢复。当前工具链尚未实现该块，因此本书统一使用显式保存—改写—恢复的写法：它的行为完全确定，也不依赖块退出时的隐式动作。
+
+## 10.6 固定步长时间推进
+
+考虑半离散系统
+
+$$
+M(u,t)\dot u+R(u,t)=0.
+$$ {#eq-10-3}
+
+时间算法把$u_n$推进到$u_{n+1}$。`algorithm`定义单步离散与状态更新，`workflow`定义时间循环。
+
+### 10.6.1 基本结构
+
+```nml
+workflow transient_run(
+  #a,
+  end_time = 1.0,
+  dt = 0.01,
+  output_interval = 10
+)
+  start(#a)
+
+  time = 0.0
+  step = 0
+  next_output_step = output_interval
+
+  while time < end_time
+    solve(#a)
+
+    time = time + dt
+    step = step + 1
+
+    if step == next_output_step
+      write(result)
+      next_output_step = next_output_step + output_interval
+    end
+  end
+end
+```
+
+时间变量具有统一约定：
+
+- `time`表示已推进到的时刻；
+- `dt`表示当前时间步长；
+- `step`表示已接受的时间步编号；
+- 历史场状态由算法负责推进。
+
+注意`time`在这里是流程的局部量：它在`while`里显式递增，而不是由`solve`隐式更新。这让"当前推进到哪一时刻"完全由流程可见。
+
+### 10.6.2 末步对齐
+
+当固定步长无法整除总时间时，调整最后一步：
+
+```nml
+remaining = end_time - time
+
+if dt <= remaining
+  step_dt = dt
+else
+  step_dt = remaining
+end
+
+dt0 = dt
+dt = step_dt
+solve(#a)
+dt = dt0
+```
+
+这样可以使最终时刻精确到达`end_time`。
+
+## 10.7 自适应时间推进（Adaptive Time Stepping）
+
+自适应时间推进根据误差指标$e_n$调整时间步长：
+
+$$
+\Delta t_{n+1}
+=\operatorname{clip}
+\left(
+s\Delta t_n
+\left(\frac{\tau}{e_n}\right)^{1/(p+1)},
+\Delta t_{\min},
+\Delta t_{\max}
+\right),
+$$ {#eq-10-4}
+
+其中，$\tau$为目标容差，$p$为时间格式阶数，$s$为安全因子（safety factor）。
+
+误差指标不是NML内建量，需要由外部过程提供：
+
+```nml
+workflow adaptive_run(
+  #a,
+  end_time = 1.0,
+  dt = 0.02,
+  tolerance = 1.0e-4
+)
+  runtime(dt)
+  start(#a)
+  time = 0.0
+
+  while time < end_time
+    solve(#a)
+
+    err = $error_indicator(#a)
+
+    if err <= tolerance
+      time = time + dt
+      dt = $next_step(dt, err, tolerance)
+    else
+      dt = $reduced_step(dt, err, tolerance)
+      log(warn, "time step reduced", time, dt)
+    end
+  end
+end
+```
+
+`$error_indicator(...)`是**外部过程调用**：NML不知道它做什么，也不检查参数个数，错误要到目标语言编译期才暴露。这类数值策略原语属于后端能力，语言层不内置它们——这也解释了为什么`solve`不接受`tolerance`参数。
+
+外部过程名是**单个标识符**：`$`之后只能写一个名字，不能写成`$time.error_indicator`。限定名形式不被接受，写了对解析器来说就是"外部过程调用缺少参数列表"。
+
+**重算一步需要后端支持。** 上面的写法在步长被拒绝时并没有回退已推进的状态；真正的时间步重算要求运行时能恢复本步起点的场状态与材料历史。这个能力由后端提供，不在核心语言内。
+
+## 10.8 非线性迭代流程
+
+非线性离散方程写为
+
+$$
+R(u)=0.
+$$ {#eq-10-5}
+
+牛顿迭代（Newton iteration）在第$k$步求解
+
+$$
+J(u^{(k)})\,\Delta u^{(k)}=-R(u^{(k)}),
+\qquad
+u^{(k+1)}=u^{(k)}+\lambda_k\Delta u^{(k)}.
+$$ {#eq-10-6}
+
+当单次`solve`表示一个迭代步时，流程显式控制迭代：
+
+```nml
+workflow newton_run(
+  #a,
+  tolerance = 1.0e-8,
+  max_iterations = 25
+)
+  start(#a)
+  converged = false
+  iteration = 0
+
+  while !converged && iteration < max_iterations
+    solve(#a)
+    err = $residual_norm(#a)
+
+    converged = err <= tolerance
+    iteration = iteration + 1
+
+    log(info, "nonlinear iteration", iteration, err)
+  end
+
+  if !converged
+    log(error, "nonlinear iteration limit reached", iteration)
+  end
+end
+```
+
+公式侧靠`sample(..., layer = iterate)`让系数跟随迭代层（§7.9.6），算法侧计算收敛度量（§9.11），流程侧决定是否再来一轮——三处各管一段，缺一不可。
+
+收敛准则（convergence criterion）可以组合残量范数、增量范数和物理量变化。多个准则的尺度需要保持一致。
+
+## 10.9 多物理场调度
+
+设模型包含$q$个计算场，场依赖图记为
+
+$$
+G=(V,E),
+\qquad
+V=\{u^{(1)},\ldots,u^{(q)}\}.
+$$ {#eq-10-7}
+
+有向边$u^{(i)}\to u^{(j)}$表示场$u^{(j)}$读取场$u^{(i)}$的结果。`workflow`把依赖图转换为调度序列（schedule）。
+
+### 10.9.1 单向耦合
+
+单向耦合（one-way coupling）具有无环依赖。热应力问题先求温度场，再把温度传给位移场：
+
+```nml
+workflow thermoelastic_one_way(#a, #b)
+  start(#a)
+  start(#b)
+  solve(#a)
+  solve(#b)
+  write(result)
+end
+```
+
+**没有显式的`$coupling.transfer(...)`调用。** 场间数据传递由两件事完成：`model`里把公式端口绑定到具体计算场（第八章），以及`solve`的`dep`参数声明依赖。写transfer调用是多余的，也是不存在的构造。
+
+调度顺序来自依赖图的拓扑排序（topological ordering）。
+
+### 10.9.2 双向分区耦合
+
+双向耦合（two-way coupling）形成依赖环。分区耦合（partitioned coupling）按场依次求解，并在耦合迭代中交换界面数据：
+
+```nml
+workflow fluid_structure_partitioned(
+  #a,
+  #b,
+  coupling_tolerance = 1.0e-6,
+  max_coupling_iterations = 30
+)
+  start(#a)
+  start(#b)
+  coupling_error = 1.0
+  coupling_iteration = 0
+
+  while coupling_error > coupling_tolerance && coupling_iteration < max_coupling_iterations
+    solve(#a, dep = #b)
+    solve(#b, dep = #a)
+
+    coupling_error = $interface_error(#a, #b)
+    coupling_iteration = coupling_iteration + 1
+
+    log(info, "coupling iteration", coupling_iteration, coupling_error)
+  end
+end
+```
+
+`dep = #b`与`dep = #a`互指，把循环依赖显式化为"每轮都用对方的最新值"。循环本身由`while`展开，依赖图不展开循环。
+
+界面误差的计算仍属外部过程。界面传递需要说明量纲、方向、空间位置和投影方法；守恒型传递还应保持界面合力或通量平衡——这些约定属于项目与后端的约定，不在语言层。
+
+### 10.9.3 松弛与加速
+
+分区耦合常使用松弛（relaxation）：
+
+$$
+y^{(k+1)}
+=(1-\omega_k)y^{(k)}
++\omega_k\widehat y^{(k+1)},
+$$ {#eq-10-8}
+
+其中，$\widehat y^{(k+1)}$为新传递值，$\omega_k$为松弛因子。松弛在算法侧实现（§9.11的`cc::state`就是这类跨迭代保持的量），流程只负责决定是否继续迭代。
+
+松弛因子可以取常数，也可以由Aitken方法（Aitken relaxation）根据相邻迭代变化自动计算。
+
+### 10.9.4 整体耦合
+
+整体耦合（monolithic coupling）把多个物理场组成一个块系统：
+
+$$
+\begin{bmatrix}
+K_{11} & K_{12}\\
+K_{21} & K_{22}
+\end{bmatrix}
+\begin{bmatrix}
+\Delta u_1\\
+\Delta u_2
+\end{bmatrix}
+=-
+\begin{bmatrix}
+R_1\\
+R_2
+\end{bmatrix}.
+$$ {#eq-10-9}
+
+整体算法封装块装配和块求解，流程保持简洁：
+
+```nml
+workflow coupled_monolithic(#a)
+  start(#a)
+  solve(#a)
+  write(result)
+end
+```
+
+整体耦合适合强耦合系统，分区耦合适合复用已有单场求解器。模型结构、线性系统规模和物理耦合强度共同决定方案选择。
+
+## 10.10 多速率与子循环（Multirate Integration and Subcycling）
+
+不同物理场可能具有不同时间尺度。设主时间步为$\Delta t$，快场子步为
+
+$$
+\delta t=\frac{\Delta t}{m}.
+$$ {#eq-10-10}
+
+§10.5的`cbs`就是这一模式的实例：主场隐式解一次，快场在主步内显式解`n`次，每次用$\Delta t/n$。写成多速率的一般形式：
+
+```nml
+workflow multirate(#slow, #fast, end_time = 1.0, dt = 0.01, nsub = 5)
+  runtime(dt)
+  start(#slow)
+  start(#fast)
+  time = 0.0
+
+  while time < end_time
+    dt0 = dt
+    dt = dt0 / nsub
+    for i in 1:nsub
+      solve(#fast, method = exp, dep = #slow)
+    end
+    dt = dt0
+
+    solve(#slow, dep = #fast)
+
+    time = time + dt0
+  end
+end
+```
+
+子循环中的场交换规则需要与离散时间位置一致。平均值、端点值和时间积分值具有不同物理含义——这个约定由算法与项目确定，语言不规定。
+
+## 10.11 状态保存与继续运行
+
+计算场状态包括当前自由度、历史层和算法持久量；材料历史按积分点保存在`mhs`域。
+
+### 10.11.1 逻辑域视角
+
+NML的I/O面向逻辑域，因此"保存状态"表达为往相应域写：
+
+```nml
+write(result)
+```
+
+`unod`与`mhs`的读写发生在公式与算法层（§7.16、§9.9），**不是**workflow的职责。流程层只负责结果输出与运行期读写：
+
+```nml
+read(mesh)
+read(mat, ek, rho)
+read(bc)
+write(result)
+```
+
+### 10.11.2 继续运行
+
+跨进程检查点（checkpoint）与重启所需的额外状态——网格版本、材料记录版本、历史层数量、材料历史布局——**不在核心语言内**。它们是后端绑定：同一个NML源程序换一套运行时，检查点格式也不同。
+
+因此"从保存点继续运行"没有专门的NML语句，它由后端提供入口与数据兼容性保证。写流程时只需知道：场身份、离散资源与历史层数量必须匹配，否则恢复结果不可靠。
+
+### 10.11.3 输出频率
+
+输出频率影响存储开销和可用时间粒度。常用策略包括：每固定步数输出、每固定物理时间输出、在阶段性加载点输出。结果文件服务于分析和可视化，具体格式由后端决定。
+
+## 10.12 可复用流程与组合
+
+流程可以调用另一个具名流程：
+
+```nml
+workflow heat_step(#a, h = 0.01)
+  runtime(dt)
+  dt0 = dt
+  dt = h
+  solve(#a)
+  dt = dt0
+end
+
+workflow heat_run(#a, end_time = 1.0, dt = 0.01)
+  start(#a)
+  time = 0.0
+
+  while time < end_time
+    heat_step(#a, h = dt)
+    time = time + dt
+  end
+
+  write(result)
+end
+```
+
+组合后的流程形成调用图（call graph）。编译器检查场实参与形参映射、参数类型和调用环。
+
+## 10.13 调度的确定性与并行性
+
+确定性调度（deterministic scheduling）要求相同输入和相同执行策略产生相同操作顺序。NML通过显式依赖和有序流程表达这一要求。
+
+当两个任务满足以下条件时，可以并行执行：
+
+1. 两者之间没有计算场依赖；
+2. 两者没有写入同一状态；
+3. 两者使用的外部资源支持并发访问；
+4. 合并操作具有明确顺序或结果确定的归约规则。
+
+并行机会可以从流程依赖图中推导：
+
+$$
+u_a \perp u_b
+\quad\Longrightarrow\quad
+\operatorname{solve}(u_a)
+\parallel
+\operatorname{solve}(u_b).
+$$ {#eq-10-11}
+
+流程正文表达依赖关系，运行时根据后端和资源配置选择串行或并行执行。**语言不规定并行执行方式**——这是实现契约与后端的事。
+
+## 10.14 从`workflow`到N-IR
+
+`workflow`经过语义分析后形成执行图中间表示（execution-graph IR）。主要节点包括：
+
+- 计算场启动节点；
+- 算法求解节点；
+- 条件与循环节点；
+- 输入输出节点。
+
+编译过程包含以下步骤：
+
+1. 解析流程参数和局部名称；
+2. 连接模型计算场与算法入口；
+3. 建立读集合和写集合；
+4. 形成控制流图（control-flow graph, CFG）；
+5. 建立计算场依赖图；
+6. 生成运行时调用与后端调度代码。
+
+N-IR保留源程序位置、计算场身份和作用域信息，使运行消息能够对应到具体流程语句。
+
+## 10.15 常见错误与排查（Common Errors and Troubleshooting）
+
+| 现象 | 原因 | 调整方法 |
+|---|---|---|
+| 写`$coupling.transfer(...)` | 场间传递不写显式调用 | 用`model`端口绑定 + `solve`的`dep`参数 |
+| `solve(#a, dt = dt)`报错 | `solve`不接受时间参数 | 时间步通过`runtime`变量传递 |
+| `with`块解析失败 | 工具链尚未落地 | 用保存—改写—恢复的显式写法 |
+| 公式里改`dt` | `runtime`在公式层只读 | 时间步覆盖只能在`workflow` |
+| 忘记恢复`dt` | 子循环后步长仍是被改小的值 | 子循环结束写`dt = dt0` |
+| 双向耦合缺少收敛条件 | 循环没有终止判据 | 同时设置误差容差与最大迭代次数 |
+| 输出节拍依赖浮点相等判断 | 某些目标时刻没有输出 | 用整数步计数器，或带容差的时间比较 |
+| 时间循环写入`algorithm` | 调度越界 | 时间循环只在`workflow` |
+| 依赖顺序只按书写顺序 | 没用`dep`声明依赖 | 显式写`dep = #a` |
+
+## 10.16 练习与项目（Exercises and Projects）
+
+### 基础练习
+
+1. 编写一个稳态Poisson模型的内嵌`workflow`，依次完成初始化、求解和输出。
+2. 编写一个具名流程，使终止时间、时间步长和输出间隔均可配置。
+3. 用保存—改写—恢复的方式为子循环设置更小的步长。
+4. 说明`start`与`solve`对计算场状态的作用。
+
+### 进阶练习
+
+5. 为瞬态热传导编写末步对齐逻辑。
+6. 编写使用外部误差指示器的自适应时间流程，并说明重算一步需要后端提供什么。
+7. 为牛顿迭代同时设置残量范数和迭代上限。
+8. 编写热—弹性单向耦合流程，并标出依赖边。
+9. 说明为什么单向耦合不需要写transfer调用。
+
+### 综合练习
+
+10. 设计一个电—热多速率流程：电场每个热时间步计算四次，焦耳热在热步结束前完成时间平均。
+11. 说明继续运行需要匹配哪些状态，并指出其中哪些不在核心语言内。
+12. 画出一个包含两个可并行单场任务和一个后续耦合任务的执行依赖图。
+
+## 10.17 学习检查表（Learning Checklist）
+
+- [ ] 我能说明`workflow`与`algorithm`的职责边界。
+- [ ] 我能编写独立流程和模型内嵌流程。
+- [ ] 我能使用`start`、`solve`、`read`、`write`和`log`。
+- [ ] 我能说明`solve`只接受`method`与`dep`，以及时间步怎么传递。
+- [ ] 我能用保存—改写—恢复实现子循环步长。
+- [ ] 我能编写固定步长与自适应时间推进。
+- [ ] 我能组织非线性迭代和耦合迭代。
+- [ ] 我能区分单向、分区和整体耦合。
+- [ ] 我能从计算场依赖图推导调度顺序。
+
+## 10.18 本章小结（Chapter Summary）
+
+`workflow`是NML的执行编排层（execution orchestration layer）。它把计算场启动、算法求解、时间推进、迭代控制和数据读写连接为完整任务。`algorithm`负责一次数值状态变换，`workflow`负责多次状态变换的顺序与条件。场间传递由`model`的端口绑定与`solve`的`dep`参数共同表达，不写显式transfer调用；时间步通过`runtime`变量传递，且只有`workflow`能改写它。时间循环、多场依赖和迭代控制经过统一表达后，稳态、瞬态、非线性和多物理场计算可以共享同一套清晰的执行语义。

@@ -1,0 +1,784 @@
+# 附录E 基准项目（Benchmark Project）与原编号对照 {#app-e}
+
+## E.1 项目使用方法
+
+本附录给出六个标准项目。每个项目都从数学问题出发，连接NML对象、计算方案、结果度量和进一步练习。六个项目依次覆盖空间收敛、材料界面、时间精度、线弹性、混合离散和复数系统。
+
+标准项目采用统一结构：
+
+1. 学习目标（learning objective）；
+2. 数学模型（mathematical model）；
+3. NML实现要点（NML implementation points）；
+4. 计算组（experiment set）；
+5. 结果度量（result metric）；
+6. 预期规律（expected trend）；
+7. 扩展任务（extension task）。
+
+## E.2 统一项目目录
+
+```text
+benchmark-name/
+├── README.md
+├── model/
+│   ├── main.nml
+│   ├── formulas.nml
+│   ├── algorithms.nml
+│   └── workflows.nml
+├── input/
+│   ├── mesh/
+│   ├── materials/
+│   └── cases/
+├── scripts/
+│   ├── run_series.sh
+│   ├── collect_metrics.py
+│   └── make_plots.py
+├── results/
+│   ├── raw/
+│   ├── tables/
+│   └── figures/
+└── report/
+    └── benchmark-report.md
+```
+
+每次计算记录以下元数据（metadata）：
+
+| 类别 | 字段 |
+|---|---|
+| 模型 | 项目名、空间维数、方程、边界类型 |
+| 离散 | 网格尺度、单元类型、近似阶数、积分规则 |
+| 算法 | 时间格式、线性求解器、非线性容差、迭代上限 |
+| 环境 | NML版本、资源版本、后端、数值精度 |
+| 结果 | 自由度数、误差、守恒量、迭代数、运行时间 |
+
+## E.3 项目一：Poisson制造解与空间收敛
+
+### E.3.1 学习目标
+
+- 使用制造解法（method of manufactured solutions）构造源项；
+- 从强形式（strong form）推导弱形式（weak form）；
+- 使用`formula name : domain`表达域积分；
+- 计算$L^2$误差、$H^1$半范误差和观测收敛阶；
+- 比较一阶与二阶有限元空间。
+
+### E.3.2 数学模型
+
+取
+
+$$
+\Omega=(0,1)^2,
+\qquad
+u_{\mathrm{ex}}(x,y)=\sin(\pi x)\sin(\pi y).
+$$
+
+Poisson方程为
+
+$$
+-\Delta u=f\quad\text{in }\Omega,
+\qquad
+u=0\quad\text{on }\partial\Omega,
+$$
+
+其中
+
+$$
+f(x,y)=2\pi^2\sin(\pi x)\sin(\pi y).
+$$
+
+取
+
+$$
+V=H_0^1(\Omega).
+$$
+
+弱形式为：求$u\in V$，使任意$v\in V$满足
+
+$$
+\int_\Omega \nabla v\cdot\nabla u\,\mathrm d\Omega
+=
+\int_\Omega vf\,\mathrm d\Omega.
+$$
+
+### E.3.3 NML实现要点
+
+```nml
+formula poisson : domain
+  coor(x, y)
+  unknown(u)
+  parameter(source = 1.0)
+  vol = vol.xy()
+  stif = vol * ([u/x; u/x] + [u/y; u/y])
+  load = source * vol * [u]
+end
+```
+
+`model`提供单位正方形网格、零值边界集合和有限元空间。`algorithm`完成装配、Dirichlet约束和线性求解。`workflow`遍历网格组并输出误差。
+
+### E.3.4 计算组
+
+| 组 | 有限元空间 | 网格尺度 | 积分规则 |
+|---|---|---|---|
+| P1-Q1 | 双线性四边形 | $h=1/8,1/16,1/32,1/64$ | 足以积分刚度与载荷的Gauss规则 |
+| P1-T1 | 线性三角形 | 同级网格 | 三角形适配规则 |
+| P1-Q2 | 双二次四边形 | $h=1/4,1/8,1/16,1/32$ | 高阶Gauss规则 |
+
+### E.3.5 结果度量
+
+$$
+e_{L^2}=\|u_h-u_{\mathrm{ex}}\|_{L^2(\Omega)},
+$$
+
+$$
+e_{H^1}=|u_h-u_{\mathrm{ex}}|_{H^1(\Omega)},
+$$
+
+$$
+p_{\mathrm{obs}}
+=
+\frac{\log(e_h/e_{h/2})}{\log 2}.
+$$
+
+结果表：
+
+| 网格 | 自由度 | $e_{L^2}$ | 阶 | $e_{H^1}$ | 阶 |
+|---|---:|---:|---:|---:|---:|
+|  |  |  |  |  |  |
+
+### E.3.6 预期规律
+
+对光滑解和规则网格，一阶协调有限元通常表现为$L^2$误差二阶收敛、$H^1$半范误差一阶收敛。二阶有限元对应更高的渐近阶。
+
+### E.3.7 扩展任务
+
+1. 将单位扩散系数改为各向异性张量；
+2. 改用非齐次Dirichlet边界；
+3. 比较规则网格与扰动网格；
+4. 研究积分阶数对高阶单元的影响。
+
+## E.4 项目二：稳态热传导与材料界面
+
+### E.4.1 学习目标
+
+- 建立分区材料模型；
+- 说明温度连续与法向热流连续；
+- 使用区域属性选择材料参数；
+- 计算界面温度、总热流和能量平衡。
+
+### E.4.2 数学模型
+
+取
+
+$$
+\Omega=(0,2)\times(0,1),
+$$
+
+并以$x=1$划分
+
+$$
+\Omega_1=(0,1)\times(0,1),
+\qquad
+\Omega_2=(1,2)\times(0,1).
+$$
+
+材料导热系数为
+
+$$
+k(x)=
+\begin{cases}
+k_1,&x<1,\\
+k_2,&x>1.
+\end{cases}
+$$
+
+方程与边界条件为
+
+$$
+-\nabla\cdot(k\nabla T)=0\quad\text{in }\Omega,
+$$
+
+$$
+T=1\quad\text{on }x=0,
+\qquad
+T=0\quad\text{on }x=2,
+$$
+
+$$
+k\nabla T\cdot n=0
+\quad\text{on }y=0\text{ and }y=1.
+$$
+
+界面$\Gamma_I$上满足
+
+$$
+[T]_{\Gamma_I}=0,
+\qquad
+[k\nabla T\cdot n]_{\Gamma_I}=0.
+$$
+
+长度均为1时，总热流幅值为
+
+$$
+q=\frac{1}{1/k_1+1/k_2}
+=\frac{k_1k_2}{k_1+k_2}.
+$$
+
+界面温度为
+
+$$
+T_I=\frac{q}{k_2}=\frac{k_1}{k_1+k_2}.
+$$
+
+### E.4.3 NML实现要点
+
+```nml
+formula steady_heat : domain
+  coor(x, y)
+  unknown(temperature)
+  material(conductivity = 1.0)
+  vol = vol.xy()
+  stif = conductivity * vol * ([temperature/x; temperature/x] + [temperature/y; temperature/y])
+end
+```
+
+`conductivity`由材料区域资源生成，并通过场端口进入公式。区域标签连接$\Omega_1$与$k_1$、$\Omega_2$与$k_2$。
+
+### E.4.4 计算组
+
+固定$k_1=1$，选择
+
+$$
+k_2\in\{0.1,1,10,100\}.
+$$
+
+为每个参数比值使用三组界面对齐网格。增加一组界面附近加密网格，观察温度梯度的分区变化。
+
+### E.4.5 结果度量
+
+- 界面温度误差$|T_h(1,y)-T_I|$；
+- 左右材料平均法向热流；
+- 界面热流跳跃；
+- 入口总热流与出口总热流之差；
+- 温度最小值和最大值。
+
+| $k_2/k_1$ | $T_I$数值值 | $T_I$解析值 | 左侧热流 | 右侧热流 | 平衡量 |
+|---:|---:|---:|---:|---:|---:|
+|  |  |  |  |  |  |
+
+### E.4.6 预期规律
+
+温度沿$x$方向分片线性。导热系数较小的材料承担较大的温度梯度。法向热流跨界面保持连续。材料参数相等时，温度在整个区域内呈单一直线。
+
+### E.4.7 扩展任务
+
+1. 把直界面改为曲线界面；
+2. 增加界面热阻；
+3. 把右侧定温条件改为Robin换热；
+4. 研究各向异性导热材料。
+
+## E.5 项目三：瞬态热传导与时间精度
+
+### E.5.1 学习目标
+
+- 表达初始条件和时间导数项；
+- 比较后向Euler方法与Crank–Nicolson方法；
+- 在细空间网格上估计时间收敛阶；
+- 形成时间历程和终止时刻误差表。
+
+### E.5.2 数学模型
+
+取$\Omega=(0,1)^2$，方程为
+
+$$
+\frac{\partial T}{\partial t}-\alpha\Delta T=0,
+\qquad (x,y)\in\Omega,
+\quad 0<t\le t_f.
+$$
+
+边界条件为$T=0$，初始条件为
+
+$$
+T(x,y,0)=\sin(\pi x)\sin(\pi y).
+$$
+
+解析解为
+
+$$
+T_{\mathrm{ex}}(x,y,t)
+=
+e^{-2\pi^2\alpha t}
+\sin(\pi x)\sin(\pi y).
+$$
+
+### E.5.3 NML实现要点
+
+```nml
+formula transient_heat : domain
+  coor(x, y)
+  unknown(temperature)
+  sample(tn <- temperature, layer = previous)
+  material(capacity = 1.0, conductivity = 1.0)
+  runtime(dt)
+  vol = vol.xy()
+  mass = capacity * vol * [temperature; temperature]
+  stif = conductivity * vol * ([temperature/x; temperature/x] + [temperature/y; temperature/y])
+  load = capacity * tn * vol * [temperature]
+end
+```
+
+Crank–Nicolson配置同时使用新旧时间层的空间算子。`workflow`管理时间、步号、旧解更新和定期输出。
+
+### E.5.4 计算组
+
+选择足够细的固定空间网格，并使用
+
+$$
+\Delta t_j=\frac{\Delta t_0}{2^j},
+\qquad j=0,1,2,3.
+$$
+
+| 组 | 时间方法 | 主要精度目标 |
+|---|---|---|
+| T-BE | 后向Euler | 一阶时间精度 |
+| T-CN | Crank–Nicolson | 二阶时间精度 |
+
+### E.5.5 结果度量
+
+- 终止时刻$L^2$误差；
+- 终止时刻最大点值误差；
+- 观测时间收敛阶；
+- 离散能量随时间的变化；
+- 每个时间步的线性迭代数。
+
+| 方法 | $\Delta t$ | 步数 | $L^2$误差 | 观测阶 | 运行时间 |
+|---|---:|---:|---:|---:|---:|
+|  |  |  |  |  |  |
+
+### E.5.6 预期规律
+
+固定空间误差足够小时，后向Euler误差随$\Delta t$按一阶规律下降，Crank–Nicolson误差按二阶规律下降。该模型的离散能量随时间衰减。
+
+### E.5.7 扩展任务
+
+1. 增加时间相关源项；
+2. 改用非齐次边界；
+3. 比较一致质量矩阵与集中质量矩阵；
+4. 设计自适应时间步策略。
+
+## E.6 项目四：线弹性制造解与Patch Test
+
+### E.6.1 学习目标
+
+- 表达向量未知场和二阶张量；
+- 实现小应变线弹性弱形式；
+- 完成常应变patch test；
+- 使用制造解研究位移和应力误差。
+
+### E.6.2 数学模型
+
+在$\Omega=(0,1)^2$上考虑
+
+$$
+-\nabla\cdot\boldsymbol\sigma(\boldsymbol u)
+=\boldsymbol b,
+$$
+
+$$
+\boldsymbol\varepsilon(\boldsymbol u)
+=\frac12\left(\nabla\boldsymbol u+
+\nabla\boldsymbol u^{\mathsf T}\right),
+\qquad
+\boldsymbol\sigma=\mathbb C:\boldsymbol\varepsilon.
+$$
+
+弱形式为
+
+$$
+\int_\Omega
+\boldsymbol\varepsilon(\boldsymbol v):
+\mathbb C:
+\boldsymbol\varepsilon(\boldsymbol u)
+\,\mathrm d\Omega
+=
+\int_\Omega \boldsymbol v\cdot\boldsymbol b\,\mathrm d\Omega
++
+\int_{\Gamma_N}\boldsymbol v\cdot\bar{\boldsymbol t}\,\mathrm d\Gamma.
+$$
+
+### E.6.3 阶段A：常应变Patch Test
+
+选择仿射位移场
+
+$$
+u_x=a_0+a_1x+a_2y,
+\qquad
+u_y=b_0+b_1x+b_2y.
+$$
+
+该位移场产生常应变
+
+$$
+\varepsilon_{xx}=a_1,
+\quad
+\varepsilon_{yy}=b_2,
+\quad
+\gamma_{xy}=a_2+b_1.
+$$
+
+在边界上施加解析位移，检查内部节点位移、单元应变和单元应力。
+
+### E.6.4 阶段B：制造解
+
+选择光滑位移
+
+$$
+u_x=\sin(\pi x)\sin(\pi y),
+\qquad
+u_y=\cos(\pi x)\sin(\pi y).
+$$
+
+由
+
+$$
+\boldsymbol b=-\nabla\cdot
+\boldsymbol\sigma(\boldsymbol u_{\mathrm{ex}})
+$$
+
+生成体力，并在边界上使用解析位移或解析牵引。
+
+### E.6.5 NML实现要点
+
+```nml
+formula linear_elasticity : domain
+  coor(x, y)
+  unknown(ux, uy)
+  material(lam = 1.0, mu = 1.0)
+  parameter(fx = 0.0, fy = 0.0)
+  vol = vol.xy()
+  exx = ux/x
+  eyy = uy/y
+  exy = 0.5 * (ux/y + uy/x)
+  sxx = lam * (exx + eyy) + 2.0 * mu * exx
+  syy = lam * (exx + eyy) + 2.0 * mu * eyy
+  sxy = 2.0 * mu * exy
+  stif = vol * ([sxx; exx] + [syy; eyy] + 2.0 * [sxy; exy])
+  load = vol * (fx * [ux] + fy * [uy])
+end
+```
+
+### E.6.6 结果度量
+
+- patch test节点位移误差；
+- 单元应变与解析常应变之差；
+- 单元应力离散程度；
+- 制造解位移$L^2$误差；
+- 位移能量范误差；
+- 总反力与外载荷平衡量。
+
+| 网格 | 单元 | 位移误差 | 应变误差 | 应力离散量 | 平衡量 |
+|---|---|---:|---:|---:|---:|
+|  |  |  |  |  |  |
+
+### E.6.7 预期规律
+
+满足线性完备性的协调一阶单元能够精确表示仿射位移。制造解试验中，位移和能量范误差随网格加密呈现与近似阶相符的趋势。
+
+### E.6.8 扩展任务
+
+1. 比较平面应力与平面应变；
+2. 研究近不可压缩材料；
+3. 增加一致质量矩阵并计算固有频率；
+4. 把材料改为分区弹性材料。
+
+## E.7 项目五：不可压缩流动与混合离散
+
+### E.7.1 学习目标
+
+- 推导速度—压力混合弱形式；
+- 认识鞍点系统和压力规范；
+- 比较稳定有限元对与稳定化同阶离散；
+- 计算速度、压力和散度误差。
+
+### E.7.2 数学模型
+
+在$\Omega=(0,1)^2$上考虑稳态Stokes方程：
+
+$$
+-\nu\Delta\boldsymbol u+\nabla p=\boldsymbol f,
+\qquad
+\nabla\cdot\boldsymbol u=0.
+$$
+
+使用流函数
+
+$$
+\psi(x,y)=\sin^2(\pi x)\sin^2(\pi y)
+$$
+
+构造无散速度：
+
+$$
+u_x=\frac{\partial\psi}{\partial y}
+=\pi\sin^2(\pi x)\sin(2\pi y),
+$$
+
+$$
+u_y=-\frac{\partial\psi}{\partial x}
+=-\pi\sin(2\pi x)\sin^2(\pi y).
+$$
+
+压力取
+
+$$
+p=\sin(\pi x)\cos(\pi y)-\overline p,
+$$
+
+其中$\overline p$使压力均值为零。体力由
+
+$$
+\boldsymbol f=-\nu\Delta\boldsymbol u+\nabla p
+$$
+
+生成，边界施加解析速度。
+
+### E.7.3 混合弱形式
+
+求$(\boldsymbol u,p)\in V\times Q$，使任意$(\boldsymbol v,q)\in V_0\times Q$满足
+
+$$
+\nu(\nabla\boldsymbol v,\nabla\boldsymbol u)
+-(\nabla\cdot\boldsymbol v,p)
++(q,\nabla\cdot\boldsymbol u)
+=(\boldsymbol v,\boldsymbol f).
+$$
+
+### E.7.4 NML实现要点
+
+```nml
+formula stokes : domain
+  coor(x, y)
+  unknown(ux, uy, p)
+  material(visc = 1.0)
+  parameter(fx = 0.0, fy = 0.0)
+  vol = vol.xy()
+  dvx = ux/x
+  dvy = uy/y
+  stif = visc * vol * ([ux/x; ux/x] + [uy/y; uy/y] + [ux/y; ux/y] + [uy/x; uy/x]) - vol * (p * ([dvx] + [dvy])) + vol * ([p] * (dvx + dvy))
+  load = vol * (fx * [ux] + fy * [uy])
+end
+```
+
+压力零均值通过约束资源或乘子策略表达。
+
+### E.7.5 计算组
+
+| 组 | 速度空间 | 压力空间 | 附加处理 |
+|---|---|---|---|
+| F-TH | 二阶连续速度 | 一阶连续压力 | Taylor–Hood组合 |
+| F-EQ | 一阶连续速度 | 一阶连续压力 | 压力稳定化 |
+
+每组使用至少四级网格。
+
+### E.7.6 结果度量
+
+- 速度$L^2$误差；
+- 速度$H^1$半范误差；
+- 零均值压力$L^2$误差；
+- $\|\nabla\cdot\boldsymbol u_h\|_{L^2}$；
+- 离散质量平衡量；
+- 线性求解迭代数。
+
+| 网格 | 离散组 | 速度$L^2$ | 速度$H^1$ | 压力$L^2$ | 散度范数 |
+|---|---|---:|---:|---:|---:|
+|  |  |  |  |  |  |
+
+### E.7.7 预期规律
+
+Taylor–Hood组合提供稳定的速度—压力近似。同阶组合需要与离散相配的稳定化项。速度和压力误差阶由各自空间阶数、解正则性和稳定化一致性共同决定。
+
+### E.7.8 扩展任务
+
+1. 改为驱动方腔流；
+2. 增加对流项形成Navier–Stokes问题；
+3. 比较块预条件策略；
+4. 研究网格各向异性对压力场的影响。
+
+## E.8 项目六：时谐复数扩散与实虚拆分
+
+### E.8.1 学习目标
+
+- 使用`complex`类型表达时谐场；
+- 推导复数弱形式；
+- 构造等价实虚块系统；
+- 比较复数直接表示与实虚拆分的结果；
+- 输出幅值和相位。
+
+### E.8.2 数学模型
+
+在$\Omega=(0,1)^2$上考虑
+
+$$
+-\nabla\cdot(\kappa\nabla u)
++i\omega s u=f,
+\qquad
+u=0\quad\text{on }\partial\Omega.
+$$
+
+取解析复数场
+
+$$
+u_{\mathrm{ex}}
+=(1+i)\sin(\pi x)\sin(\pi y).
+$$
+
+源项为
+
+$$
+f=
+\left(2\pi^2\kappa+i\omega s\right)
+(1+i)\sin(\pi x)\sin(\pi y).
+$$
+
+弱形式为
+
+$$
+\int_\Omega
+\kappa\nabla\overline v\cdot\nabla u\,\mathrm d\Omega
++
+\int_\Omega i\omega s\,\overline v u\,\mathrm d\Omega
+=
+\int_\Omega\overline v f\,\mathrm d\Omega.
+$$
+
+### E.8.3 实虚块系统
+
+令
+
+$$
+u=u_r+i u_i,
+\qquad
+f=f_r+i f_i.
+$$
+
+离散系统写成
+
+$$
+\begin{bmatrix}
+K & -\omega M_s\\
+\omega M_s & K
+\end{bmatrix}
+\begin{bmatrix}
+U_r\\U_i
+\end{bmatrix}
+=
+\begin{bmatrix}
+F_r\\F_i
+\end{bmatrix}.
+$$
+
+### E.8.4 NML实现要点
+
+```nml
+formula harmonic_diffusion : domain
+  coor(x, y)
+  unknown(ar, ai)
+  material(diffusivity = 1.0, storage = 1.0)
+  parameter(omega = 1.0)
+  vol = vol.xy()
+  stif = diffusivity * vol * ([ar/x; ar/x] + [ai/x; ai/x] + [ar/y; ar/y] + [ai/y; ai/y]) - omega * storage * vol * ([ai; ar] - [ar; ai])
+end
+```
+
+后端可以保留原生复数，也可以生成实虚块系统。源程序中的数学对象保持复数身份。
+
+### E.8.5 计算组
+
+| 组 | 源语言类型 | 后端表示 | 输出 |
+|---|---|---|---|
+| C-NATIVE | `complex` | 原生复数 | 实部、虚部、幅值、相位 |
+| C-SPLIT | `complex` | 实虚块 | 实部、虚部、幅值、相位 |
+
+选择$\omega s/\kappa\in\{0.1,1,10,100\}$，并使用至少三级网格。
+
+### E.8.6 结果度量
+
+- 实部$L^2$误差；
+- 虚部$L^2$误差；
+- 复数整体$L^2$误差；
+- 幅值误差；
+- 相位误差；
+- 原生复数解与实虚块解的差；
+- 两种表示的内存和求解时间。
+
+| 参数组 | 网格 | 复数误差 | 幅值误差 | 相位误差 | 两表示之差 |
+|---|---|---:|---:|---:|---:|
+|  |  |  |  |  |  |
+
+### E.8.7 预期规律
+
+原生复数系统与实虚块系统表示同一个离散线性算子。正确的块排列和符号会给出相同的实部、虚部、幅值和相位。网格加密时，空间误差按照所选有限元空间的近似阶下降。
+
+### E.8.8 扩展任务
+
+1. 采用复数扩散系数；
+2. 增加阻抗型边界条件；
+3. 研究频率扫描；
+4. 比较不同块预条件方法。
+
+## E.9 六项目的教学矩阵
+
+| 项目 | 主要PDE | 核心数学主题 | 核心NML主题 | 主要度量 |
+|---|---|---|---|---|
+| Poisson制造解与空间收敛 | 椭圆方程 | 空间误差与收敛阶 | `formula`、`vol`、`solution` | $L^2$、$H^1$、阶 |
+| 稳态热传导与材料界面 | 分区扩散 | 界面连续与守恒 | 区域材料、场端口 | 界面温度、热流 |
+| 瞬态热传导与时间精度 | 抛物方程 | 时间离散与能量衰减 | `mass`、时间`workflow` | 时间误差、阶 |
+| 线弹性制造解与patch test | 向量椭圆系统 | 张量、本构与完备性 | 向量场、`sym_grad` | 位移、应变、应力 |
+| 不可压缩流动与混合离散 | Stokes系统 | 鞍点问题与inf-sup | 多未知量 `formula` | 速度、压力、散度 |
+| 时谐复数扩散与实虚拆分 | 复数椭圆系统 | 复数弱形式与块系统 | 实部/虚部拆分、后端复数表示 | 复误差、幅值、相位 |
+
+## E.10 项目完成记录
+
+每个项目填写以下记录表：
+
+| 项目 | 内容 |
+|---|---|
+| 数学模型版本 |  |
+| NML源程序版本 |  |
+| 网格系列 |  |
+| 参数系列 |  |
+| 算法配置 |  |
+| 主要结果表 |  |
+| 主要图形 |  |
+| 观测规律 |  |
+| 扩展任务 |  |
+
+## E.11 原项目文件编号索引
+
+早期工程文件采用`GOLD-01`至`GOLD-06`作为目录编号。教学版以项目名称为主，原编号用于定位已有文件。
+
+| 原文件编号 | 教学项目名称 | 推荐目录名 |
+|---|---|---|
+| `GOLD-01` | Poisson制造解与空间收敛 | `poisson-spatial-convergence` |
+| `GOLD-02` | 稳态热传导与材料界面 | `steady-heat-interface` |
+| `GOLD-03` | 瞬态热传导与时间精度 | `transient-heat-time-accuracy` |
+| `GOLD-04` | 线弹性制造解与patch test | `elasticity-mms-patch` |
+| `GOLD-05` | 不可压缩流动与混合离散 | `incompressible-mixed` |
+| `GOLD-06` | 时谐复数扩散与实虚拆分 | `harmonic-complex-diffusion` |
+
+引用项目时优先写教学名称。例如，“Poisson制造解与空间收敛项目”直接说明学习内容。访问旧工程目录时，可以根据本表找到相应文件编号。
+
+## E.12 结课组合建议
+
+### E.12.1 入门组合
+
+完成项目一、项目二和项目三，形成从稳态标量问题到瞬态问题的学习链。
+
+### E.12.2 有限元分析组合
+
+完成项目一、项目四和项目五，形成从协调标量离散到向量与混合离散的学习链。
+
+### E.12.3 多物理与复杂数值类型组合
+
+完成项目二、项目四和项目六，并把温度场通过场端口连接到线弹性形式，形成热—力—时谐三个方向的扩展练习。
+
+### E.12.4 语言实现组合
+
+为六个项目生成统一N-IR摘要、C或Fortran后端代码、运行清单和度量表，比较不同PDE结构在编译链中的共同对象与专用对象。

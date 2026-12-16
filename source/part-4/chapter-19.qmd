@@ -1,0 +1,1340 @@
+# 第十九章 不可压缩流动（Incompressible Flow）与输运（Transport） {#sec-ch19}
+
+## 本章学习目标（Learning Objectives）
+
+完成本章后，读者能够：
+
+1. 写出不可压缩Stokes方程与Navier–Stokes方程；
+2. 说明速度、压力、粘性应力和质量守恒的关系；
+3. 从强形式推导速度—压力混合弱形式；
+4. 解释压力常数不定性和压力规范；
+5. 说明inf-sup条件及常用混合有限元空间；
+6. 建立Stokes与Navier–Stokes块代数系统；
+7. 比较对流项的对流形式、守恒形式和斜对称形式；
+8. 使用Picard方法、Newton方法和参数延续求解稳态流动；
+9. 使用NML表达混合未知场、稳定化项和非线性算法；
+10. 建立Darcy流的混合形式；
+11. 建立对流—扩散—反应输运方程及其无量纲数；
+12. 使用SUPG、DG或有限体积思想理解高Péclet数输运；
+13. 使用端口（`#flow`）把已计算速度场传入输运模型；
+14. 从质量平衡、残量、压差、涡量和通量阅读数值结果。
+
+## 19.1 不可压缩流动的基本对象
+
+设$\Omega\subset\mathbb R^d$为流体区域，$\boldsymbol u$为速度（velocity），$p$为压力（pressure），$\rho$为密度（density），$\mu$为动力粘度（dynamic viscosity），$\nu=\mu/\rho$为运动粘度（kinematic viscosity）。
+
+不可压缩流动应用可以表示为
+
+$$
+\mathcal F
+=
+(\Omega,\boldsymbol u,p,\rho,\mu,
+\boldsymbol f,\Gamma,
+\mathcal V,\mathcal Q,\mathcal A),
+$$ {#eq-19-1}
+
+其中$\mathcal V$为速度空间，$\mathcal Q$为压力空间，$\mathcal A$为求解算法。
+
+主要输出包括：
+
+- 速度与压力；
+- 速度梯度、应变率和涡量；
+- 边界通量；
+- 阻力、升力与压降；
+- 动量残量与连续性残量；
+- 动能与粘性耗散。
+
+## 19.2 Cauchy应力与不可压缩Newton流体
+
+不可压缩Newton流体（incompressible Newtonian fluid）的应力为
+
+$$
+\boldsymbol\sigma
+=
+-p\boldsymbol I
++2\mu\boldsymbol\varepsilon(\boldsymbol u),
+$$ {#eq-19-2}
+
+其中应变率张量（rate-of-strain tensor）为
+
+$$
+\boldsymbol\varepsilon(\boldsymbol u)
+=
+\frac12
+\left(
+\nabla\boldsymbol u
++\nabla\boldsymbol u^{\mathsf T}
+\right).
+$$ {#eq-19-3}
+
+压力控制体积响应，粘性应力控制剪切与耗散。
+
+## 19.3 Navier–Stokes方程
+
+不可压缩Navier–Stokes方程（incompressible Navier–Stokes equations）为
+
+$$
+\rho
+\left(
+\frac{\partial\boldsymbol u}{\partial t}
++(\boldsymbol u\cdot\nabla)\boldsymbol u
+\right)
+-\nabla\cdot
+\left(
+2\mu\boldsymbol\varepsilon(\boldsymbol u)
+\right)
++\nabla p
+=
+\boldsymbol f,
+$$ {#eq-19-4}
+
+$$
+\nabla\cdot\boldsymbol u=0.
+$$ {#eq-19-5}
+
+第一式表达动量守恒（momentum conservation），第二式表达质量守恒（mass conservation）。
+
+对于常粘度和无旋坐标系，粘性项常写为$-\mu\Delta\boldsymbol u$。对称梯度形式更直接连接应力边界和非Cartesian几何。
+
+## 19.4 Stokes方程
+
+忽略惯性项后得到Stokes方程（Stokes equations）：
+
+$$
+-\nabla\cdot
+\left(
+2\mu\boldsymbol\varepsilon(\boldsymbol u)
+\right)
++\nabla p
+=
+\boldsymbol f,
+$$ {#eq-19-6}
+
+$$
+\nabla\cdot\boldsymbol u=0.
+$$ {#eq-19-7}
+
+Stokes问题是线性鞍点问题（saddle-point problem）。它保留速度—压力耦合、不可压缩约束和压力规范，并为Navier–Stokes非线性求解提供自然起点。
+
+## 19.5 无量纲形式与Reynolds数
+
+选取特征长度$L$、速度$U$和压力尺度$\rho U^2$。无量纲稳态方程为
+
+$$
+(\boldsymbol u\cdot\nabla)\boldsymbol u
+-\frac{1}{\mathrm{Re}}\Delta\boldsymbol u
++\nabla p
+=
+\boldsymbol f,
+$$ {#eq-19-8}
+
+$$
+\nabla\cdot\boldsymbol u=0,
+$$ {#eq-19-9}
+
+其中Reynolds数（Reynolds number）为
+
+$$
+\mathrm{Re}
+=
+\frac{\rho UL}{\mu}
+=
+\frac{UL}{\nu}.
+$$ {#eq-19-10}
+
+较小$\mathrm{Re}$对应粘性主导流动。较大$\mathrm{Re}$增强对流影响，并提高空间离散和非线性算法的要求。
+
+## 19.6 边界条件
+
+### 19.6.1 速度边界
+
+速度Dirichlet条件为
+
+$$
+\boldsymbol u
+=
+\bar{\boldsymbol u}
+\quad\text{on }\Gamma_u.
+$$ {#eq-19-11}
+
+常见形式包括：
+
+- 固壁无滑移：$\boldsymbol u=\boldsymbol 0$；
+- 移动壁面：$\boldsymbol u=\boldsymbol u_w$；
+- 给定入口速度：$\boldsymbol u=\boldsymbol u_{\mathrm{in}}$；
+- 对称边界：法向速度为零并配合切向自然条件。
+
+### 19.6.2 牵引边界
+
+应力牵引条件为
+
+$$
+\boldsymbol\sigma\boldsymbol n
+=
+\bar{\boldsymbol t}
+\quad\text{on }\Gamma_t.
+$$ {#eq-19-12}
+
+出流边界可以使用给定牵引、给定压力或更适合对流流出的边界形式。项目应明确边界模型、法向方向与压力尺度。
+
+### 19.6.3 周期边界
+
+周期边界（periodic boundary condition）将成对边界上的速度和压力关联起来。压力降驱动周期流动时，可以分离周期压力与线性压降。
+
+## 19.7 速度—压力混合弱形式
+
+定义速度空间
+
+$$
+\boldsymbol V_g
+=
+\{
+\boldsymbol w\in[H^1(\Omega)]^d:
+\boldsymbol w|_{\Gamma_u}
+=\bar{\boldsymbol u}
+\},
+$$ {#eq-19-13}
+
+$$
+\boldsymbol V_0
+=
+\{
+\boldsymbol v\in[H^1(\Omega)]^d:
+\boldsymbol v|_{\Gamma_u}
+=\boldsymbol 0
+\},
+$$ {#eq-19-14}
+
+压力空间取
+
+$$
+Q=L^2(\Omega)
+\quad\text{或}\quad
+L_0^2(\Omega).
+$$ {#eq-19-15}
+
+稳态Navier–Stokes混合弱形式为：求
+$(\boldsymbol u,p)\in\boldsymbol V_g\times Q$，使任意
+$(\boldsymbol v,q)\in\boldsymbol V_0\times Q$满足
+
+$$
+\begin{aligned}
+&\int_\Omega
+2\mu
+\boldsymbol\varepsilon(\boldsymbol v):
+\boldsymbol\varepsilon(\boldsymbol u)\,d\Omega\\
+&\quad+
+\int_\Omega
+\rho
+\bigl(
+(\boldsymbol u\cdot\nabla)\boldsymbol u
+\bigr)\cdot\boldsymbol v\,d\Omega\\
+&\quad-
+\int_\Omega
+p\nabla\cdot\boldsymbol v\,d\Omega
+=
+\int_\Omega
+\boldsymbol f\cdot\boldsymbol v\,d\Omega
++\int_{\Gamma_t}
+\bar{\boldsymbol t}\cdot\boldsymbol v\,d\Gamma,
+\end{aligned}
+$$ {#eq-19-16}
+
+$$
+\int_\Omega
+q\nabla\cdot\boldsymbol u\,d\Omega
+=0.
+$$ {#eq-19-17}
+
+Stokes弱形式由@eq-19-16移除对流积分得到。
+
+## 19.8 压力常数不定性
+
+动量方程只包含压力梯度。对任意常数$c$，
+
+$$
+\nabla(p+c)=\nabla p.
+$$ {#eq-19-18}
+
+### 定理19.1 压力在常数意义下唯一
+
+设速度边界和载荷给定，$(\boldsymbol u,p)$为不可压缩流动解，则$(\boldsymbol u,p+c)$具有相同的速度和应力梯度平衡。
+
+**证明**
+
+连续性方程与压力无关。动量方程中的压力项为$\nabla p$，并满足@eq-19-18。因此加入常数保持全部方程。证毕。
+
+压力代表可以通过以下规范（pressure gauge）选定：
+
+- 零均值：
+
+  $$
+  \int_\Omega p\,d\Omega=0;
+  $$ {#eq-19-19}
+
+- 固定一个压力自由度；
+- 在出口边界给定平均压力；
+- 使用显式Lagrange乘子施加均值条件。
+
+不同压力规范产生相同速度和相同压差。
+
+## 19.9 inf-sup条件
+
+速度空间与压力空间需要满足Ladyzhenskaya–Babuška–Brezzi条件，简称inf-sup条件（inf-sup condition）：
+
+$$
+\inf_{q_h\in Q_h}
+\sup_{\boldsymbol v_h\in\boldsymbol V_h}
+\frac{
+\int_\Omega
+q_h\nabla\cdot\boldsymbol v_h\,d\Omega
+}{
+\|\boldsymbol v_h\|_{H^1}
+\|q_h\|_{L^2}
+}
+\ge\beta_0>0.
+$$ {#eq-19-20}
+
+常用稳定混合空间包括：
+
+- Taylor–Hood单元：二次速度、一次压力；
+- MINI单元：一次速度加bubble、一次压力；
+- Scott–Vogelius单元：在合适mesh上形成较强散度性质；
+- H(div)速度空间配合间断压力空间；
+- 带稳定化的等阶空间。
+
+离散空间的选择同时影响压力模式、局部质量平衡、自由度数量和求解器结构。
+
+## 19.10 等阶稳定化
+
+等阶速度—压力空间可以加入压力稳定化（pressure stabilization）。一个常见形式为
+
+$$
+s_p(p_h,q_h)
+=
+\sum_{e}
+\tau_{p,e}
+h_e^2
+\int_{\Omega_e}
+\nabla p_h\cdot\nabla q_h\,d\Omega.
+$$ {#eq-19-21}
+
+连续性方程变为
+
+$$
+\int_\Omega
+q_h\nabla\cdot\boldsymbol u_h\,d\Omega
+-s_p(p_h,q_h)
+=0.
+$$ {#eq-19-22}
+
+稳定化参数与单元尺度、粘度、速度尺度和离散空间相关。符号约定需要与块矩阵保持一致。
+
+## 19.11 对流项的三种形式
+
+对流形式（advective form）为
+
+$$
+c_a(\boldsymbol w;\boldsymbol u,\boldsymbol v)
+=
+\int_\Omega
+(\boldsymbol w\cdot\nabla)\boldsymbol u
+\cdot\boldsymbol v\,d\Omega.
+$$ {#eq-19-23}
+
+守恒形式（conservative form）为
+
+$$
+c_c(\boldsymbol w;\boldsymbol u,\boldsymbol v)
+=
+-\int_\Omega
+(\boldsymbol w\otimes\boldsymbol u):
+\nabla\boldsymbol v\,d\Omega
++\int_{\partial\Omega}
+(\boldsymbol w\cdot\boldsymbol n)
+(\boldsymbol u\cdot\boldsymbol v)\,d\Gamma.
+$$ {#eq-19-24}
+
+斜对称形式（skew-symmetric form）为
+
+$$
+c_s(\boldsymbol w;\boldsymbol u,\boldsymbol v)
+=
+\frac12
+\left[
+c_a(\boldsymbol w;\boldsymbol u,\boldsymbol v)
+-c_a(\boldsymbol w;\boldsymbol v,\boldsymbol u)
+\right].
+$$ {#eq-19-25}
+
+它满足
+
+$$
+c_s(\boldsymbol w;\boldsymbol u,\boldsymbol u)=0.
+$$ {#eq-19-26}
+
+### 定理19.2 斜对称对流项保持离散动能中性
+
+对任意离散速度$\boldsymbol u_h$，斜对称对流形式对同一试验函数满足@eq-19-26，因此对流项对离散动能变化的直接贡献为零。
+
+**证明**
+
+把$\boldsymbol v=\boldsymbol u$代入@eq-19-25，两项相同且符号相反，结果为零。证毕。
+
+粘性项、边界通量、外力和时间离散共同决定实际动能变化。
+
+## 19.12 块代数系统
+
+Stokes离散系统可以写为
+
+$$
+\begin{bmatrix}
+\boldsymbol A&\boldsymbol G\\
+\boldsymbol D&-\boldsymbol S_p
+\end{bmatrix}
+\begin{bmatrix}
+\boldsymbol U\\
+\boldsymbol P
+\end{bmatrix}
+=
+\begin{bmatrix}
+\boldsymbol F\\
+\boldsymbol 0
+\end{bmatrix},
+$$ {#eq-19-27}
+
+其中：
+
+- $\boldsymbol A$为速度粘性块；
+- $\boldsymbol G$为压力梯度块；
+- $\boldsymbol D$为散度块；
+- $\boldsymbol S_p$为压力稳定化块。
+
+在相容符号约定下，
+
+$$
+\boldsymbol G
+\approx
+-\boldsymbol D^{\mathsf T}.
+$$ {#eq-19-28}
+
+Schur补（Schur complement）为
+
+$$
+\boldsymbol S
+=
+-\boldsymbol S_p
+-\boldsymbol D
+\boldsymbol A^{-1}
+\boldsymbol G.
+$$ {#eq-19-29}
+
+块预条件器可以分别近似速度块和压力Schur补。
+
+## 19.13 Navier–Stokes线性化
+
+设非线性残量为
+
+$$
+\mathcal R(\boldsymbol u,p)=\boldsymbol 0.
+$$ {#eq-19-30}
+
+Picard方法（Picard iteration）使用已知速度$\boldsymbol u^k$固定输运速度：
+
+$$
+(\boldsymbol u^k\cdot\nabla)
+\boldsymbol u^{k+1}.
+$$ {#eq-19-31}
+
+Newton方法（Newton method）对对流项求方向导数：
+
+$$
+\delta
+\left[
+(\boldsymbol u\cdot\nabla)\boldsymbol u
+\right]
+=
+(\delta\boldsymbol u\cdot\nabla)\boldsymbol u
++(\boldsymbol u\cdot\nabla)\delta\boldsymbol u.
+$$ {#eq-19-32}
+
+Newton更新为
+
+$$
+\boldsymbol J(\boldsymbol X^k)
+\Delta\boldsymbol X^k
+=
+-\mathcal R(\boldsymbol X^k),
+\qquad
+\boldsymbol X^{k+1}
+=
+\boldsymbol X^k+\alpha_k\Delta\boldsymbol X^k,
+$$ {#eq-19-33}
+
+其中$\boldsymbol X=(\boldsymbol U,\boldsymbol P)$，$\alpha_k$为线搜索参数。
+
+## 19.14 参数延续
+
+参数延续（parameter continuation）从较易求解的参数点逐步到达目标点。例如：
+
+$$
+\mathrm{Re}_0
+<
+\mathrm{Re}_1
+<
+\cdots
+<
+\mathrm{Re}_m.
+$$ {#eq-19-34}
+
+前一参数点的解作为下一点初值：
+
+$$
+\boldsymbol X^0(\mathrm{Re}_{j+1})
+\leftarrow
+\boldsymbol X^\star(\mathrm{Re}_j).
+$$ {#eq-19-35}
+
+每个参数点保存：
+
+- Reynolds数；
+- 初值来源；
+- 非线性迭代次数；
+- 残量历史；
+- 线搜索参数；
+- 最终速度、压力和派生量。
+
+Stokes解适合作为低Reynolds数起点。
+
+## 19.15 Stokes问题的NML表达
+
+在NML里，速度$\boldsymbol u=(u,v)$与压力$p$共同声明为同一计算场的混合未知量（mixed unknowns）。`model`把计算场、有限元单元、积分规则与内嵌`workflow`组织起来；局部数学由`formula`声明，弱形式贡献落到`mass` / `stif` / `load`四个贡献槽（contribution slot）。
+
+下面给出编程指南@sec-ch11（§11.3）**逐字引用**的`stokefem`公式。它一次性表达粘性项、压力梯度、散度约束与压力稳定项：
+
+```nml
+formula stokefem
+  coor(x, y)
+  unknown(u, v, p)
+  material(rou = 1.0, emu = 0.1, fx = 0.0, fy = 0.0, penaly = 1.0e3)
+  // 压力 p 加 bubble 修饰 -> 形函数行尾追加 `-1./4`
+  // 对应 legacy `shap %1 %2r p 1 2 3 4` 的 `r` modifier
+  basis(p = bubble)
+
+  vol = vol.xy()
+
+  ux = u/x
+  uy = u/y
+  vx = v/x
+  vy = v/y
+  div = u/x + v/y
+
+  mass(u, v) = rou*vol
+
+  stif = emu*vol*[ux;ux]+emu*vol*[uy;uy]+emu*vol*[vx;vx]+emu*vol*[vy;vy]+[div;p]*vol-[p;div]*vol+penaly*vol*[p;p]
+  load = [u]*fx*rou*vol+[v]*fy*rou*vol
+end
+```
+
+逐项对应混合格式的弱形式：
+
+| NML                                               | 数学                                             |
+| ------------------------------------------------- | ---------------------------------------------- |
+| `emu*vol*([ux;ux] + [uy;uy] + [vx;vx] + [vy;vy])` | $\nu\int\nabla\mathbf{u}:\nabla\mathbf{w}$（黏性） |
+| `-[p;div]*vol`                                    | $-\int p\,\nabla\cdot\mathbf{w}$（压力梯度）         |
+| `[div;p]*vol`                                     | $\int q\,\nabla\cdot\mathbf{u}$（散度约束）          |
+| `penaly*vol*[p;p]`                                | 压力稳定项                                          |
+| `mass(u, v) = rou*vol`                            | 速度两个分量各一份质量，压力为零                               |
+
+**压力为零质量**是物理事实：不可压缩约束不含时间导数，`p`没有质量项。`mass(u, v) = rou*vol`正是这个意思（见 §11.4 关于 `basis(p = bubble)` 与 inf-sup 条件的说明）。
+
+一个稳态Stokes模型只需把这个公式挂到一个椭圆（`ell`）计算场上：
+
+```nml
+model stokes_case
+  coor = xy
+  elem = q4
+  quad = g2
+
+  field
+    #a ell
+      stokefem
+    end
+  end
+
+  workflow
+    start(#a)
+    solve(#a)
+    write(result)
+  end
+end
+```
+
+`elem = q4`与`quad = g2`必须分开写。速度与压力自由度在同一个计算场`#a`内组合为混合系统；`solve(#a)`触发椭圆算法装配`mass`/`stif`/`load`并更新状态。
+
+## 19.16 Navier–Stokes与CBS分裂的NML表达
+
+完整Navier–Stokes的非线性与缺失压力时间导数让问题难以一步求解。**CBS（Characteristic-Based Split，基于特征线的分裂）方法**把求解拆成两步：
+
+| 步        | 解什么                                                                          | 特性         |
+| -------- | ---------------------------------------------------------------------------- | ---------- |
+| ① 黏性/压力步 | $-\nu\nabla^2\mathbf{u} + \nabla p = \mathbf{f}$ 与 $\nabla\cdot\mathbf{u}=0$ | 线性、隐式、大步长  |
+| ② 对流步    | 沿特征线推进 $\mathbf{u}\cdot\nabla\mathbf{u}$                                     | 非线性、显式、小步长 |
+
+在NML里，这两步用**两个计算场 + 一个 `workflow` 调度**表达：主场`#a`用隐式算法（`par`，Crank–Nicolson）装配`stokefem`；对流场`#b`用显式算法（`exp`）装配`nscbs`，并通过 `#state = #a` 把增量累加回`#a`的状态。下面三段均引自编程指南@sec-ch11，是当前可运行（解析器 `error_count = 0`）的真实写法。
+
+### 19.16.1 对流步公式 `nscbs`
+
+`nscbs`（§11.5）是纯显式推进：历史速度由 `#flow(un, vn)` 端口读入，沿特征线做两阶泰勒展开，没有 `stif`：
+
+```nml
+formula nscbs(#flow(un, vn))
+  coor(x, y)
+  unknown(u, v, p)
+  material(rou = 1.0, emu = 0.1, fx = 0.0, fy = 0.0, penaly = 1.0e3)
+  runtime(dt)
+  vol = vol.xy()
+  gun = gradv.xy(un, vn)
+  fu = gun[1,1]*un + gun[1,2]*vn
+  fv = gun[2,1]*un + gun[2,2]*vn
+  lu = u/x*un + u/y*vn
+  lv = v/x*un + v/y*vn
+  mass(u, v) = vol
+  load = -[u]*fu*dt*vol-[v]*fv*dt*vol-[lu]*fu*dt*dt/2*vol-[lv]*fv*dt*dt/2*vol
+end
+```
+
+`runtime(dt)`声明`dt`是求解器提供的全局标量（不是材料参数，也不是节点量），它在`workflow`层可写、在`formula`层只读。
+
+### 19.16.2 分裂模型 `cbs`
+
+模型（§11.2）把两个计算场连起来；`#b exp(#state = #a)`声明一条**状态边**：显式步的解累加回隐式场`#a`的状态：
+
+```nml
+model cbs
+  coor = xy
+  elem = q4
+  field
+    #a par
+      stokefem
+    end
+    #b exp(#state = #a)
+      nscbs(#flow = #a)
+    end
+  end
+
+  workflow
+    bft
+    cbs(#a, #b)
+  end
+end
+```
+
+两个端口（`#state` / `#flow`）指向同一计算场`#a`，含义不同：一个是"往哪写"，一个是"从哪读"。`nscbs(#flow = #a)`中的`#a`提供历史速度场。
+
+### 19.16.3 子步工作流 `cbs`
+
+调度（§11.6）先隐式解一次`#a`，再把`dt`缩到 1/10，显式推进`#b`十次，最后恢复`dt`：
+
+```nml
+workflow cbs(#a, #b)
+  runtime(dt)
+  start(#a)
+  solve(#a)
+  n = 10
+  dt0 = dt
+  dt /= n
+  for i in 1:n
+    solve(#b, method = exp, dep = #a)
+  end
+  dt = dt0
+end
+```
+
+`for i in 1:n`是步进倍率的标准写法；由于 `with dt = dt / n ... end` 自动恢复块当前解析器尚未落地（见 BRIEF 四·补），这里用显式保存—改写—恢复（`dt0 = dt` / `dt /= n` / `dt = dt0`）保证语义确定。`solve(#b, method = exp, dep = #a)`中的`dep = #a`显式声明调度依赖边。
+
+这套"隐式主场 + 显式对流子步 + 状态写回"就是CBS三步（速度预估 → 压力 → 速度校正）在 v0.5 的表达：**速度预估**由`#a`的隐式黏性/压力步完成，**压力**在`stokefem`的散度约束与稳定项里解出，**速度校正**由`#b`沿特征线推进并把增量经 `#state` 累加回`#a`。
+
+### 19.16.4 Picard 线性化（非线性）
+
+稳态Navier–Stokes用Picard迭代时，对流速度取自上一迭代层。`sample(un <- u, layer = iterate)`在`formula`内是一条语句（不是函数调用），让系数依赖当前场的迭代层值：
+
+```nml
+formula ns_picrd
+  coor(x, y)
+  unknown(u, v, p)
+  material(emu = 0.1, rou = 1.0)
+  vol = vol.xy()
+  sample(un <- u, layer = iterate)
+  sample(vn <- v, layer = iterate)
+  cu = un/x*un + un/y*vn
+  cv = vn/x*un + vn/y*vn
+  stif = emu*vol*[u/x;u/x] + emu*vol*[u/y;u/y] + emu*vol*[v/x;v/x] + emu*vol*[v/y;v/y] + [u/x+v/y;p]*vol - [p;u/x+v/y]*vol
+  load = -[u]*cu*rou*vol - [v]*cv*rou*vol
+end
+```
+
+公式里没有`residual` / `jacobian`贡献槽——非线性靠`sample`让系数跟随迭代层，Newton方向导数由算法层`algorithm`负责（§9.11），`workflow`只决定是否再来一轮迭代。稳定化参数、散度符号、压力块符号和压力规范共同构成离散系统身份，与 §19.10 的等阶稳定化一致。
+
+## 19.17 顶盖驱动方腔
+
+顶盖驱动方腔（lid-driven cavity）使用单位正方形。上壁速度为
+
+$$
+\boldsymbol u=(1,0)^{\mathsf T},
+$$ {#eq-19-36}
+
+其余壁面采用无滑移条件。方腔内部形成主涡，并在较高Reynolds数下形成角部次级涡。
+
+该问题适合学习：
+
+- 速度边界与角点处理；
+- 压力规范；
+- Stokes起点与Reynolds数延续；
+- 非线性残量；
+- 中心线速度；
+- 涡量和流函数；
+- mesh细化下的结果变化。
+
+二维涡量（vorticity）为
+
+$$
+\omega_z
+=
+\partial_xu_y-\partial_yu_x.
+$$ {#eq-19-37}
+
+净边界通量为
+
+$$
+\Phi_{\partial\Omega}
+=
+\int_{\partial\Omega}
+\boldsymbol u_h\cdot\boldsymbol n\,d\Gamma.
+$$ {#eq-19-38}
+
+方腔的封闭壁面给出$\Phi_{\partial\Omega}=0$的全局质量平衡目标。
+
+## 19.18 瞬态不可压缩流动
+
+空间离散后的瞬态系统为
+
+$$
+\boldsymbol M_u\dot{\boldsymbol U}
++\boldsymbol N(\boldsymbol U)\boldsymbol U
++\boldsymbol A\boldsymbol U
++\boldsymbol G\boldsymbol P
+=
+\boldsymbol F,
+$$ {#eq-19-39}
+
+$$
+\boldsymbol D\boldsymbol U
+-\boldsymbol S_p\boldsymbol P
+=
+\boldsymbol 0.
+$$ {#eq-19-40}
+
+一种一阶隐式时间离散为
+
+$$
+\boldsymbol M_u
+\frac{
+\boldsymbol U^{n+1}-\boldsymbol U^n
+}{\Delta t}
++\boldsymbol N(\boldsymbol U^{n+1})
+\boldsymbol U^{n+1}
++\boldsymbol A\boldsymbol U^{n+1}
++\boldsymbol G\boldsymbol P^{n+1}
+=
+\boldsymbol F^{n+1}.
+$$ {#eq-19-41}
+
+每个时间步包含速度—压力耦合和对流非线性。可选算法包括：
+
+- 整体Newton方法；
+- Picard迭代；
+- 投影法；
+- 压力修正法；
+- 分数步法；
+- 高阶隐式多步或Runge–Kutta方法。
+
+算法选择进入NML的`algorithm`层，并决定状态、线性系统和压力处理。
+
+## 19.19 动能与粘性耗散
+
+流体动能为
+
+$$
+E_k
+=
+\frac12
+\int_\Omega
+\rho|\boldsymbol u|^2\,d\Omega.
+$$ {#eq-19-42}
+
+粘性耗散率为
+
+$$
+\mathcal D_\mu
+=
+\int_\Omega
+2\mu
+\boldsymbol\varepsilon(\boldsymbol u):
+\boldsymbol\varepsilon(\boldsymbol u)
+\,d\Omega
+\ge0.
+$$ {#eq-19-43}
+
+在合适边界条件下，能量率为
+
+$$
+\frac{dE_k}{dt}
+=
+\int_\Omega
+\boldsymbol f\cdot\boldsymbol u\,d\Omega
++\int_{\partial\Omega}
+(\boldsymbol\sigma\boldsymbol n)
+\cdot\boldsymbol u\,d\Gamma
+-\mathcal D_\mu.
+$$ {#eq-19-44}
+
+动能、边界功和粘性耗散为流动结果提供整体解释。
+
+## 19.20 流动结果的阅读路径
+
+### 19.20.1 质量平衡
+
+报告净边界通量和离散连续性残量
+
+$$
+\boldsymbol r_c
+=
+\boldsymbol D\boldsymbol U
+-\boldsymbol S_p\boldsymbol P.
+$$ {#eq-19-45}
+
+局部质量平衡可以按cell或控制体统计。
+
+### 19.20.2 动量残量
+
+$$
+\boldsymbol r_m
+=
+\boldsymbol F
+-\boldsymbol A\boldsymbol U
+-\boldsymbol N(\boldsymbol U)\boldsymbol U
+-\boldsymbol G\boldsymbol P.
+$$ {#eq-19-46}
+
+线性与非线性求解器分别形成内层和外层残量。
+
+### 19.20.3 压力规范
+
+压力结果需要同时说明规范。压差
+
+$$
+\Delta p
+=
+p(\boldsymbol x_a)-p(\boldsymbol x_b)
+$$ {#eq-19-47}
+
+对常数平移保持不变。
+
+### 19.20.4 力系数
+
+物体表面$\Gamma_b$上的合力为
+
+$$
+\boldsymbol F_b
+=
+\int_{\Gamma_b}
+\boldsymbol\sigma\boldsymbol n\,d\Gamma.
+$$ {#eq-19-48}
+
+阻力系数和升力系数为
+
+$$
+C_D
+=
+\frac{F_x}
+{\tfrac12\rho U^2A_{\mathrm{ref}}},
+\qquad
+C_L
+=
+\frac{F_y}
+{\tfrac12\rho U^2A_{\mathrm{ref}}}.
+$$ {#eq-19-49}
+
+边界积分应使用一致的应力、法向和参考面积。
+
+## 19.21 Darcy流
+
+Darcy流（Darcy flow）描述多孔介质中的低速流动：
+
+$$
+\boldsymbol u
+=
+-\frac{\boldsymbol\kappa}{\mu}
+\left(
+\nabla p-\rho\boldsymbol g
+\right),
+$$ {#eq-19-50}
+
+$$
+\nabla\cdot\boldsymbol u=q.
+$$ {#eq-19-51}
+
+$\boldsymbol\kappa$为渗透率张量（permeability tensor），$q$为体积源。
+
+以速度和压力为未知量的混合弱形式可以写为
+
+$$
+\int_\Omega
+\mu\boldsymbol\kappa^{-1}
+\boldsymbol u\cdot\boldsymbol v\,d\Omega
+-\int_\Omega
+p\nabla\cdot\boldsymbol v\,d\Omega
+=
+\int_\Omega
+\rho\boldsymbol g\cdot\boldsymbol v\,d\Omega
+-\int_{\Gamma_p}
+\bar p\,\boldsymbol v\cdot\boldsymbol n\,d\Gamma,
+$$ {#eq-19-52}
+
+$$
+\int_\Omega
+q_p\nabla\cdot\boldsymbol u\,d\Omega
+=
+\int_\Omega q_p q\,d\Omega.
+$$ {#eq-19-53}
+
+H(div)保形速度空间（H(div)-conforming velocity space）能够表达法向通量连续，并支持cell局部质量平衡。
+
+## 19.22 Darcy流的NML表达
+
+Darcy的混合形式同样用单一计算场的混合未知量表达：动量项与连续性项合并到同一个`formula`的`stif`里。渗透率张量以材料参数给出，H(div)单元按逻辑名提供。
+
+```nml
+formula darcy
+  coor(x, y)
+  unknown(u, v, p)
+  material(mu = 1.0, rho = 1.0, gx = 0.0, gy = -9.8, kxx = 1.0, kyy = 1.0, src = 0.0)
+  vol = vol.xy()
+
+  ux = u/x
+  uy = u/y
+  mux = mu/kxx
+  muy = mu/kyy
+
+  stif = mux*vol*[u;u] + muy*vol*[v;v] - [p;ux]*vol - [p;uy]*vol + [ux;p]*vol + [uy;p]*vol
+  load = rho*vol*([u]*gx + [v]*gy) + [p]*src*vol
+end
+```
+
+其中`[p;ux]`与`[p;uy]`是压力梯度（动量方程），`[ux;p]`与`[uy;p]`是散度约束（连续性方程），`src`是体积源项。对应模型与稳态求解：
+
+```nml
+model darcy_case
+  coor = xy
+  elem = q1
+  quad = g2
+
+  field
+    #a ell
+      darcy
+    end
+  end
+
+  workflow
+    start(#a)
+    solve(#a)
+    write(result)
+  end
+end
+```
+
+若要保持H(div)法向通量连续，需要在计算场局部用`elem`覆盖为相应的H(div)单元，其余公式与模型结构不变。
+
+## 19.23 对流—扩散—反应输运
+
+标量输运（scalar transport）方程为
+
+$$
+\frac{\partial c}{\partial t}
++\nabla\cdot(\boldsymbol u c)
+-\nabla\cdot(D\nabla c)
++r(c)
+=
+s,
+$$ {#eq-19-54}
+
+其中：
+
+- $c$为浓度或温度等输运标量；
+- $\boldsymbol u$为给定速度场；
+- $D$为扩散率；
+- $r(c)$为反应项；
+- $s$为源项。
+
+当$\nabla\cdot\boldsymbol u=0$时，
+
+$$
+\nabla\cdot(\boldsymbol u c)
+=
+\boldsymbol u\cdot\nabla c.
+$$ {#eq-19-55}
+
+无量纲Péclet数（Péclet number）为
+
+$$
+\mathrm{Pe}
+=
+\frac{UL}{D}.
+$$ {#eq-19-56}
+
+Damköhler数（Damköhler number）的一种定义为
+
+$$
+\mathrm{Da}
+=
+\frac{k_rL}{U},
+$$ {#eq-19-57}
+
+其中$k_r$为反应速率尺度。
+
+## 19.24 输运弱形式
+
+定义标量检验函数$w$。对流形式的弱形式为
+
+$$
+\begin{aligned}
+\int_\Omega
+w\frac{\partial c}{\partial t}\,d\Omega
++\int_\Omega
+w\boldsymbol u\cdot\nabla c\,d\Omega
++\int_\Omega
+D\nabla w\cdot\nabla c\,d\Omega\\
++\int_\Omega
+wr(c)\,d\Omega
+=
+\int_\Omega ws\,d\Omega
++\text{边界项}.
+\end{aligned}
+$$ {#eq-19-58}
+
+对流通量边界需要区分入流和出流：
+
+$$
+\Gamma_{\mathrm{in}}
+=
+\{
+\boldsymbol x\in\partial\Omega:
+\boldsymbol u\cdot\boldsymbol n<0
+\},
+$$ {#eq-19-59}
+
+$$
+\Gamma_{\mathrm{out}}
+=
+\{
+\boldsymbol x\in\partial\Omega:
+\boldsymbol u\cdot\boldsymbol n\ge0
+\}.
+$$ {#eq-19-60}
+
+入流边界通常给定$c$。出流边界与通量形式、扩散边界和数值通量共同确定。
+
+## 19.25 高Péclet数与SUPG
+
+当对流主导时，标准连续Galerkin离散可能产生空间振荡。流线迎风Petrov–Galerkin方法（streamline upwind/Petrov–Galerkin, SUPG）加入
+
+$$
+\sum_e
+\int_{\Omega_e}
+\tau_e
+(\boldsymbol u\cdot\nabla w)
+\mathcal R_c(c_h)
+\,d\Omega,
+$$ {#eq-19-61}
+
+其中强残量为
+
+$$
+\mathcal R_c(c_h)
+=
+\frac{\partial c_h}{\partial t}
++\boldsymbol u\cdot\nabla c_h
+-\nabla\cdot(D\nabla c_h)
++r(c_h)-s.
+$$ {#eq-19-62}
+
+稳定化尺度可结合时间、对流和扩散：
+
+$$
+\tau_e
+\approx
+\left[
+\left(\frac{2}{\Delta t}\right)^2
++\left(\frac{2|\boldsymbol u|}{h_e}\right)^2
++\left(\frac{C_DD}{h_e^2}\right)^2
+\right]^{-1/2}.
+$$ {#eq-19-63}
+
+SUPG主要沿流线方向增强稳定性。横风层、间断解和严格有界性还需要相应的离散与限制器设计。
+
+## 19.26 DG与有限体积视角
+
+间断Galerkin方法（discontinuous Galerkin, DG）允许cell间场值间断，并通过facet数值通量连接相邻cell。有限体积方法（finite volume method, FVM）直接对控制体积分守恒律：
+
+$$
+\frac{d}{dt}
+\int_{\Omega_e}c\,d\Omega
++\int_{\partial\Omega_e}
+\widehat{\boldsymbol F}\cdot\boldsymbol n\,d\Gamma
+=
+\int_{\Omega_e}s\,d\Omega.
+$$ {#eq-19-64}
+
+$\widehat{\boldsymbol F}$为数值通量。相邻cell共享facet上的通量使用相反法向，因此内部通量成对抵消。
+
+NML可以在离散资源中表达连续Galerkin、DG与FVM等不同离散方法，并让数学守恒项保持清晰。
+
+## 19.27 流动驱动输运的NML表达
+
+把已计算的速度场传入输运阶段，在 v0.5 里通过公式**端口**（port）实现：输运公式声明 `#flow(un, vn)` 端口，模型调用时把该端口绑定到流动计算场。下面给出编程指南@sec-ch12（§12.2）**逐字引用**的`heatcbs`公式——它与`nscbs`结构相同，只是未知量是标量浓度`c`：
+
+```nml
+formula heatcbs(#thermal(cn), #flow(un, vn))
+  coor(x, y)
+  unknown(c)
+  material(ek = 0.1, ec = 1.0, q = 0.0)
+  runtime(dt)
+  vol = vol.xy()
+  gcn = grad.xy(cn)
+  cf = gcn[1,1]*un + gcn[1,2]*vn
+  lc = c/x*un + c/y*vn
+  mass = ec*vol
+  load = -[c]*cf*dt*vol-[lc]*cf*dt*dt/2*vol
+end
+```
+
+`#thermal(cn)`提供历史浓度，`#flow(un, vn)`提供历史速度——两个端口来自不同计算场。把`stokefem`（流动）与`heatcbs`（输运）组织到一个模型里，就得到"速度场驱动输运"的多场结构：
+
+```nml
+model flow_transport
+  coor = xy
+  elem = q4
+
+  field
+    #a ell
+      stokefem
+    end
+    #b exp
+      heatcbs(#thermal = #b, #flow = #a)
+    end
+  end
+
+  workflow
+    start(#a)
+    solve(#a)
+    start(#b)
+    for i in 1:10
+      solve(#b, method = exp, dep = #a)
+    end
+    write(result)
+  end
+end
+```
+
+若流动与输运使用不同mesh，网格与场的空间映射由后端负责，不在核心语言内声明。
+
+## 19.28 输运结果的阅读路径
+
+总质量为
+
+$$
+M_c(t)
+=
+\int_\Omega c(\boldsymbol x,t)\,d\Omega.
+$$ {#eq-19-65}
+
+质量平衡满足
+
+$$
+\frac{dM_c}{dt}
++\int_{\partial\Omega}
+\left(
+\boldsymbol u c-D\nabla c
+\right)\cdot\boldsymbol n\,d\Gamma
++\int_\Omega r(c)\,d\Omega
+=
+\int_\Omega s\,d\Omega.
+$$ {#eq-19-66}
+
+场值范围为
+
+$$
+c_{\min}
+=
+\min_\Omega c_h,
+\qquad
+c_{\max}
+=
+\max_\Omega c_h.
+$$ {#eq-19-67}
+
+结果报告可以包含：
+
+- 总质量与边界净通量；
+- 最小值和最大值；
+- 前沿位置与层厚度；
+- L2误差和mesh细化差；
+- 时间步细化差；
+- 稳定化参数分布；
+- 数值扩散和振荡幅度。
+
+## 19.29 完整方腔流项目
+
+```text
+driven_cavity/
+  model/
+    cavity.nml
+  mesh/
+    cavity_16.msh
+    cavity_32.msh
+    cavity_64.msh
+  data/
+    boundary.toml
+  run/
+    stokes.toml
+    re_100.toml
+    mesh_sequence.toml
+  results/
+    re_100/
+  metadata/
+    model-summary.json
+    n-ir.json
+    build-summary.json
+```
+
+运行步骤为：
+
+1. 在最粗mesh上求Stokes解；
+2. 逐步增加Reynolds数；
+3. 把前一参数点的solution作为下一点初值；
+4. 在目标Reynolds数上完成mesh序列；
+5. 输出速度、压力、涡量和流线；
+6. 计算净边界通量和非线性残量；
+7. 提取中心线速度；
+8. 比较不同mesh上的关键量。
+
+## 19.30 常见现象与排查
+
+### 19.30.1 压力系统奇异
+
+**表现：** 块系统保留一个常数压力零空间。
+
+**处理：** 检查零均值、压力pin、出口压力或零空间感知求解器配置。
+
+### 19.30.2 压力出现棋盘格模式
+
+**表现：** 相邻节点压力高低交替。
+
+**处理：** 检查速度—压力空间组合、inf-sup条件、稳定化项符号和参数。
+
+### 19.30.3 非线性迭代停滞
+
+**表现：** 残量下降缓慢或在若干水平间变化。
+
+**处理：** 使用Stokes初值、Reynolds数延续、线搜索、较细参数步和更适合的块预条件器。
+
+### 19.30.4 净通量偏离质量平衡
+
+**表现：** 入口与出口通量和存在明显差异。
+
+**处理：** 检查边界法向、速度边界、连续性符号、积分阶和局部质量平衡。
+
+### 19.30.5 输运场出现空间振荡
+
+**表现：** 浓度在层附近出现交替过冲和下冲。
+
+**处理：** 计算cell Péclet数，检查mesh分辨率、SUPG参数、时间步、DG通量或有界限制器。
+
+### 19.30.6 输运质量变化偏离源汇
+
+**表现：** 总质量变化与边界通量、反应和源项的积分关系存在差异。
+
+**处理：** 核对守恒形式、边界通量、速度散度、时间积分和输出积分精度。
+
+## 19.31 练习与综合实践（Exercises and Projects）
+
+### 练习19.1 混合弱形式
+
+从@eq-19-4和@eq-19-5推导@eq-19-16与@eq-19-17，并说明压力项符号。
+
+### 练习19.2 压力规范
+
+证明压力常数不定性，并比较零均值与单点pin产生的压力代表。
+
+### 练习19.3 inf-sup条件
+
+说明速度空间与压力空间的配对如何影响压力模式，列出两种稳定混合单元。
+
+### 练习19.4 对流项
+
+推导对流形式、守恒形式和斜对称形式之间的关系，并证明@eq-19-26。
+
+### 练习19.5 Newton Jacobian
+
+推导@eq-19-32，并写出速度—压力Newton块系统。
+
+### 练习19.6 Darcy局部守恒
+
+使用散度定理说明H(div)速度场如何连接facet通量和cell质量平衡。
+
+### 练习19.7 Péclet数
+
+给定$U=1$、$L=0.1$和三组扩散率，计算Péclet数并判断对流与扩散的相对尺度。
+
+### 综合实践22.A 顶盖驱动方腔
+
+在至少三个mesh上求解$\mathrm{Re}=100$方腔流。输出：
+
+- 速度和压力场；
+- 涡量；
+- 中心线速度；
+- 主涡中心；
+- 净边界通量；
+- 非线性残量；
+- mesh细化下的关键量变化。
+
+### 综合实践22.B 流动驱动输运
+
+先计算稳态速度场，再以端口（`#flow`）传入瞬态输运模型。比较两组Péclet数和两种空间处理，记录总质量、场值范围、前沿位置和计算时间。
+
+## 19.32 本章学习检查表（Learning Checklist）
+
+- [ ] 我能写出Stokes与Navier–Stokes强形式；
+- [ ] 我能推导速度—压力混合弱形式；
+- [ ] 我能解释压力常数不定性与压力规范；
+- [ ] 我能说明inf-sup条件和常用混合空间；
+- [ ] 我能写出Stokes块矩阵与Schur补；
+- [ ] 我能比较三种对流项形式；
+- [ ] 我能使用Picard、Newton和参数延续；
+- [ ] 我能使用NML表达混合 unknown 与压力稳定化；
+- [ ] 我能写出Darcy混合形式；
+- [ ] 我能建立对流—扩散—反应方程；
+- [ ] 我能解释Péclet数、SUPG、DG和FVM的作用；
+- [ ] 我能使用端口（`#flow`）把速度场传入输运模型；
+- [ ] 我能从质量、动量、能量与通量阅读结果。
+
+## 19.33 本章小结（Chapter Summary）
+
+不可压缩流动由动量守恒和质量守恒共同决定。速度—压力混合弱形式形成鞍点系统，压力规范选择唯一压力代表，inf-sup条件连接离散空间与压力稳定性。
+
+Navier–Stokes对流项引入非线性。Picard方法、Newton方法和参数延续提供从Stokes到目标Reynolds数的求解路径。块矩阵与Schur补为整体耦合求解器和预条件器提供结构。
+
+Darcy流使用通量—压力混合形式表达多孔介质守恒。标量输运把给定速度、扩散、反应和源项组合为对流—扩散—反应方程。SUPG、DG和FVM为高Péclet数提供不同的离散选择。
+
+NML使用多个计算场与混合 unknown 表达速度与压力，使用端口（`#flow`）把已计算速度传入输运模型，使用 formula 保存动量、连续性和输运贡献（mass / stif / load 四槽），使用 workflow 调度 CBS 分裂与多场推进。非线性靠 sample 让系数跟随迭代层，而非 residual / jacobian 贡献槽。

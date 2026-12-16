@@ -1,0 +1,292 @@
+# 附录A NML语法（Syntax）速查 {#app-a}
+
+## A.1 使用说明
+
+本附录是**速查表**，不是文法的第二真源。**完整 EBNF 以 [《NML EBNF》](https://spec.nml-lang.org/v0.5/ebnf/) 为准**；本附录有意**不复制完整产生式**——两份完整文法必然失同步，读者需要完整文法时应直接查 EBNF 文档。
+
+本附录用于三种场合：
+
+1. 写程序时查资源、条目与关键字；
+2. 读程序时识别层次与允许位置；
+3. 对照历史代码时查「旧写法 → v0.5」对照表（A.9）。
+
+## A.2 顶层资源：四类领域资源 + 通用程序单位
+
+| 资源 | English | 主要职责 |
+|---|---|---|
+| `formula` | formula | 表达局部数学贡献（域公式 / 边界公式 / 界面 / 源） |
+| `model` | model | 声明模型属性、计算场与内嵌 `workflow` |
+| `algorithm` | algorithm | 组织预计算、装配方程与解更新 |
+| `workflow` | workflow | 组织时间推进、迭代、多场调度与输入输出 |
+| `function` | function | 可复用的计算单元（通用程序单位，非领域资源） |
+
+`element` 与 `quadrature` 是离散资源，由资源注册表按逻辑名解析，不属于核心语言的四类领域资源。
+
+## A.3 最小程序
+
+```nml
+formula poisson : domain
+  coor(x, y)
+  unknown(u)
+  parameter(f = 1.0)
+  vol = vol.xy()
+  stif = vol * ([u/x; u/x] + [u/y; u/y])
+  load = f * vol * [u]
+end
+```
+
+```nml
+model poisson_case
+  coor = xy
+  elem = q4
+  quad = g2
+
+  field
+    #u ell
+      poisson
+    end
+  end
+
+  workflow
+    start(#u)
+    solve(#u)
+    write(result)
+  end
+end
+```
+
+## A.4 `model` 速查
+
+| 条目 | 形式 | 含义 |
+|---|---|---|
+| 坐标系 | `coor = xy` | 决定几何映射与导数定义 |
+| 默认单元 | `elem = q4` | 默认近似空间 |
+| 默认积分规则 | `quad = g2` | 默认局部积分规则 |
+| 本质边界策略 | `essential = eliminate` | 约束如何进入代数系统（规范声明） |
+| 质量矩阵集中 | `lumped = true` / `false` | 模型级默认 |
+| 场容器 | `field` … `end` | 一个 `model` 至多一个；所有计算场都写在这一个块里；无场时省略 |
+| 计算场 | `#name <algorithm资源名>` … `end` | 写在 `field` 块内；场头**只绑场端口**，不带数值参数 |
+| 内嵌流程 | `workflow` … `end` | 无名字；体内可调用独立 `workflow` 资源 |
+
+`elem` 与 `quad` 必须分开写：`elem = q4g2` 非法——单元类型与积分规则是两个独立选择。
+
+把场声明直接写在 `model` 体下、不套 `field` 块，是废弃的兼容写法：解析器仍接受，新代码不得使用。
+
+## A.5 `formula` 速查
+
+| 条目 | 形式 | 含义 |
+|---|---|---|
+| 坐标 | `coor(x, y)` / `coordinate(r, z, source = parent)` | 局部坐标变量 |
+| 未知量 | `unknown(u, v)` | 本公式要求解的量 |
+| 材料性质 | `material(k, rho = 1.0)` | 本构或材料参数 |
+| 固定参数 | `parameter(alfa = 1.0e-5)` | 模型或公式的固定数值参数 |
+| 运行量 | `runtime(time, dt)` | 求解过程提供或更新的量（公式内**只读**） |
+| 采样 | `sample(un <- u, layer = iterate)` | 当前场或端口的离散采样 |
+| 积分覆盖 | `quad(g2)` / `quadrature(gauss.g2)` | 局部积分规则覆盖 |
+| 单元覆盖 | `elem(q1 -> p)` | 针对某个未知量的局部单元覆盖 |
+| 局部数组 | `array(d(2,2), rq(2,2))` | 单次单元调用内的临时数组 |
+| 投影辅助量 | `proj(a_p <- p)` | 投影辅助量 |
+| 贡献槽 | `mass` / `damp` / `stif` / `load` `= expr` | 四类局部贡献 |
+| 材料历史 | `read(mhs, str)` / `write(mhs, str)` | 材料历史通道 |
+| 弱形式记号 | `[a; b]` 双线性、`[u]` 线性 | 左试验、右检验 |
+| 索引 | `x[i, j]` | 方括号索引 |
+| 张量构造 | `ten(...)` | 张量构造器 |
+
+`formula` 体内**不允许 I/O**（`read` / `write` / `log`）。公式种类写 `: domain` / `: boundary` / `: interface` / `: source`，省略时为 `domain`。
+
+## A.6 `algorithm` 速查
+
+| 条目 | 形式 | 含义 |
+|---|---|---|
+| 集中质量 | `lumped = true` / `false` | 与模型级同义 |
+| 装配域 | `domain = volume` / `boundary` | 需要边界装配时必须显式写 `boundary` |
+| 初始量 | `initial(...)` | 声明跨步历史入口 |
+| 单元核通道 | `coef(X)` | 仅表示"X 散射进单元子程序"，不隐含读取 |
+| 预计算 | `precompute` … `end` | 每次 `solve` 重算；不允许侧效应 |
+| 方程 | `equation` … `end`，内含 `matrix = [S]` / `force = [F]` | 声明装配目标 |
+| 解更新 | `solution <名>` … `end` | 求解输出与状态写回 |
+| 状态 | `read(unod, U)` / `write(unod, U)` | 场局部持久状态（不是文件 I/O） |
+| 持久标量 | `name::state` | 跨调用保持的局部标量 |
+
+`algorithm` 体内**禁止**调度原语（`start` / `solve`）。
+
+# A.7 离散资源 `element` / `quadrature`
+
+这两类资源由资源注册表提供，核心语言只要求它们**能被声明、能被按名字引用**。建模者通常只写逻辑名：
+
+```nml
+model demo
+  coor = xy
+  elem = q4
+  quad = g2
+end
+```
+
+要点：
+
+- 参考单元、形函数、局部自由度属于 `element`；
+- 积分规则族与注册键 `(逻辑名, 参考维数)` 属于 `quadrature`；
+- 积分点枚举顺序**数值可观测**，不得重排。
+
+## A.8 数据来源六类
+
+| 来源 | 语法 | 可写性 |
+|---|---|---|
+| 坐标变量 | `coor(x, y)` | 只读 |
+| 材料性质 | `material(...)` | 只读 |
+| 固定参数 | `parameter(...)` | 只读 |
+| 场采样 | `sample(un <- u, layer = ...)` | 只读 |
+| 运行时量 | `runtime(time, dt)` | formula / algorithm / function 只读；workflow 可写 |
+| 算法持久 | `name::state` | algorithm 内可读写 |
+
+`layer` 候选值 `iterate` / `previous` / `committed` 语义不同，不得互换。
+
+## A.9 旧写法 → v0.5 对照
+
+| 旧写法 | v0.5 |
+|---|---|
+| `form name : domain` | `formula name : domain` |
+| `unknowns(u)` | `unknown(u)` |
+| `inputs(f)` | 端口 `#port(comp)` |
+| `parameters(k = 1.0)` | 固定参数用 `parameter(...)`；材料性质用 `material(...)` |
+| `coordinates(x, y)` | `coor(x, y)` |
+| `measure`（作积分测度用） | `vol`（积分测度因子） |
+| `matrix(...)` | `ten(...)` |
+| `x(i, j)` | `x[i, j]` |
+| `element = lagrange.q4` | `elem = q4` |
+| `quadrature = gauss.g2` | `quad = g2` |
+| `integ = g2` | `quad = g2`（`integ` 已全层退役） |
+| `complex(re, im)` | 字面量 `\|re; im\|`；类型 `cplx` |
+| `material_state` + `begin trial` / `commit` | 材料历史通道 `mhs`；状态三态：试算 → 已接受 → 已提交 |
+| `residual` / `jacobian` 贡献槽 | 四槽 + `sample(..., layer = iterate)` |
+| `model` 体下直接写场声明 `#a ell … end` | 统一包进 `field` … `end` 块；旧写法仅作兼容保留 |
+| 顶层 `profile` / `backend` / `operator` 资源、`use` 语句 | 均不存在；配置属后端侧，运算走表达式或 `$name(...)` |
+| `form { integral over omega { ... } }`、`assemble into`、`solve A*x = rhs` | end-块写法（见 A.3、A.5、A.6） |
+
+## A.10 保留关键字
+
+以下字符串是保留关键字，不能用作 `ident`：
+
+```text
+model formula algorithm workflow function element quadrature
+field
+coordinate coor unknown unkn material mate parameter para
+runtime runt sample
+stiffness stif damping damp mass load residual jacobian
+initial precompute equation solution
+start solve read write log
+variant when default
+if else for in while repeat until match case with end
+return
+int real bool string cplx ten true false
+unod self mhs sys mesh mat bc result info warn warning error
+ref
+```
+
+关键字**大小写敏感且必须小写**：`Model`、`FORMULA` 在词法上是标识符，不是关键字。
+
+## A.11 canonical 与四字符缩写
+
+| 全称（canonical） | 四字符 | 用途 |
+|---|---|---|
+| `coordinate` | `coor` | 几何坐标变量 |
+| `quadrature` | `quad` | 积分规则选择 |
+| `unknown` | `unkn` | 弱形式的未知量 |
+| `material` | `mate` | 物理材料性质 |
+| `parameter` | `para` | 固定参数 |
+| `runtime` | `runt` | 求解过程提供或更新的量 |
+| `stiffness` | `stif` | 刚度 / 切线贡献槽 |
+| `damping` | `damp` | 阻尼贡献槽 |
+
+`mass`、`load`、`residual`、`jacobian` 本身已是四字符。全称是规范文本与 formatter 的 canonical 写法，短写是源码别名，两者归一化为同一语法树节点。
+
+## A.12 运算符优先级
+
+| 优先级 | 类别 | 运算符 | 结合性 |
+|---|---|---|---|
+| 1 | 一元 | `+ - !` | 右结合 |
+| 2 | 幂 | `^` | 右结合 |
+| 3 | 乘除 | `* /` | 左结合 |
+| 4 | 加减 | `+ -` | 左结合 |
+| 5 | 比较 | `== != < <= > >=` | 左结合 |
+| 6 | 逻辑与 | `&&` | 左结合 |
+| 7 | 逻辑或 | `\|\|` | 左结合 |
+| 8 | 范围 | `:` | 仅 `for` 头部 |
+
+## A.13 控制流
+
+```ebnf
+if_stmt     = "if" expr nl { statement nl } [ "else" nl { statement nl } ] "end" ;
+for_stmt    = "for" ident "in" range_expr nl { statement nl } "end" ;
+while_stmt  = "while" expr nl { statement nl } "end" ;
+repeat_stmt = "repeat" nl { statement nl } "until" expr ;
+match_stmt  = "match" expr nl { case_clause } [ default_clause ] "end" ;
+with_stmt   = "with" named_assign_list nl { statement nl } "end" ;
+```
+
+`for` 的迭代对象必须是整数闭区间 `lo:hi`，步长恒为 1，**没有** `lo:step:hi` 三分量形式。`match` 是运行期按值分派。
+
+## A.14 位置 × 语句类型
+
+| 位置 | `decl_stmt` | `assignment` | `control_stmt` | `$name(...)` | `read/write/log` | `start/solve/workflow` |
+|---|---|---|---|---|---|---|
+| `model` 顶层 | 部分（仅声明性属性） | 否 | 否 | 否 | 否 | 否 |
+| `model.workflow` | 否 | 是 | 是 | 是 | 是 | 是 |
+| `formula` | 是 | 是 | 是 | 是 | **否** | **否** |
+| `algorithm` | 是 | 是 | 是 | 是 | 受限 | 否 |
+| `workflow` | 是 | 是 | 是 | 是 | 是 | 是 |
+| `function` | 是 | 是 | 是 | 是 | 是 | 否 |
+
+## A.15 角色：已知量、未知量、贡献槽
+
+- 分量已知（如 $u_x$、$u_y$ 的当前值）用**名称**书写，直接出现。
+- 未知量在 `unknown(...)` 中声明后，可带斜杠求导：`u/x` 表示对 $x$ 的偏导。
+- 贡献槽分 `mass` / `damp` / `stif` / `load` 四类。矩阵类槽的 `[a; b]` 左为试验、右为检验；线性槽 `[u]` 只出现在 `load`。
+
+## A.16 类型
+
+| 类型 | English | 说明 |
+|---|---|---|
+| `int` | integer | 计数、索引、阶数 |
+| `real` | real number | 实数参数与场分量 |
+| `bool` | Boolean | 条件与状态 |
+| `string` | string | 名称、路径与标签 |
+| `cplx` | complex number | 时谐问题；字面量写 `\|re; im\|` |
+| `ten(r)` | rank-`r` tensor | 张量，如 `ten(2)` |
+| `array(...)` | array | 局部数组声明 |
+
+显式类型标注写 `name ::type`：
+
+```nml
+nsteps ::int = 100
+dt ::real = 0.01
+omega ::cplx = |0.0; 20.0|
+stress ::ten(2)
+```
+
+仅声明而不初始化的量**必须**写 `::type`，否则没有表达式可推。
+
+## A.17 内建标准函数
+
+15 个数学核心集，裸写、不带 `$` 前缀：
+
+| 形态 | 名单 |
+|---|---|
+| 单参 | `sqrt` `abs` `exp` `log` `sin` `cos` `tan` `asin` `acos` `atan` |
+| 双参 | `atan2` `mod` `sign` |
+| 变参（≥2） | `max` `min` |
+
+内建名属**语言层**：大小写敏感且必须小写，实参个数会被检查。这与 pdelib 的 `function`（资源，查找键不敏感）不在同一层。
+
+## A.18 完整文法入口
+
+- 完整 EBNF：[《NML EBNF》](https://spec.nml-lang.org/v0.5/ebnf/)
+- 语言规范：[《NML 语言规范》](https://spec.nml-lang.org/v0.5/language-spec/)
+- 标准库：[《NML 标准库参考》](https://spec.nml-lang.org/v0.5/reference/standard-library/)
+
+## A.19 进一步阅读
+
+- 语言的设计取舍与版本差异：[《变更记录》](https://spec.nml-lang.org/v0.5/changes/change-log/)
+- 从 FEPG 迁移：[《NML 迁移指南》](https://book.nml-lang.org/migration/)
+- 实现契约与 FEPG 后端：[《实现契约与后端规范》](https://spec.nml-lang.org/v0.5/implementation-profile/)
+- 工程写法与真实算例：[《NML 编程指南》](https://book.nml-lang.org/guide/)

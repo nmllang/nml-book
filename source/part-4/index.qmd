@@ -1,0 +1,212 @@
+# 篇章导读 {#part-4}
+
+第四篇把全书前三篇建立的数学语言、有限元离散与资源建模知识用于五类典型偏微分方程问题。
+
+学习路径为：
+
+```text
+第17章 标量椭圆与热传导
+  → 第18章 线弹性、动力学与材料状态
+  → 第19章 不可压缩流动与输运
+  → 第20章 时谐电磁与复数系统
+  → 第21章 热—力耦合综合项目
+```
+
+五章共享以下应用模板：
+
+1. 问题与物理量；
+2. 守恒关系与本构关系；
+3. 强形式（strong form）；
+4. 边界条件与初始条件；
+5. 函数空间；
+6. 弱形式（weak form）；
+7. 有限元空间、积分与约束；
+8. NML 的 `unknown`、场端口与 `formula`；
+9. algorithm中的装配、solution与更新；
+10. 场量、通量、残量、能量与守恒；
+11. mesh、时间步、迭代与场传递的细化学习。
+
+## NML应用章词汇
+
+| NML词汇 | 中文含义 | 应用作用 |
+|---|---|---|
+| `formula` | 公式 | 表达域、边界、界面和源上的弱形式贡献 |
+| `unknown` | 待求量声明 | 声明求解器需要计算的量 |
+| 端口 `#port(comp)` | 场端口 | 接收已给定场或前序算好的场 |
+| `parameter` / `material` | 固定参数 / 材料性质 | 区分本次给定参数与材料性质 |
+| `coor` | 坐标 | 声明符号坐标与坐标维数 |
+| `mhs` | 材料历史通道 | 保存积分点历史量 |
+| `vol` | 积分测度因子 | 只给坐标系测度因子，\|det J\| 与权重由装配侧乘入 |
+| `stif` | 刚度贡献槽 | 保存扩散、弹性或 curl-curl 型贡献 |
+| `damp` | 阻尼贡献槽 | 保存动力系统阻尼贡献 |
+| `mass` | 质量贡献槽 | 保存惯性类贡献 |
+| `load` | 载荷贡献槽 | 保存源项与线性项 |
+| `solution` | 求解结果 | 保存线性、非线性或时间步求解结果 |
+| `ten(r)` | 张量类型 | 表达材料张量、应力与应变 |
+| `cplx` | 复数类型 | 表达时谐场与频域材料 |
+| `domain` / `boundary` / `interface` / `source` | 公式种类 | 标识积分所在的域种类 |
+| `cell` | 最高维mesh实体 | 承载局部域积分与单元核 |
+
+## 第17章核心术语
+
+| 中文术语 | English |
+|---|---|
+| 标量椭圆方程 | scalar elliptic equation |
+| Poisson方程 | Poisson equation |
+| Laplace方程 | Laplace equation |
+| 热传导 | heat conduction |
+| 导热系数 | thermal conductivity |
+| 通量 | flux |
+| 体源 | volumetric source |
+| 本质边界条件 | essential boundary condition |
+| 自然边界条件 | natural boundary condition |
+| Dirichlet边界条件 | Dirichlet boundary condition |
+| Neumann边界条件 | Neumann boundary condition |
+| Robin边界条件 | Robin boundary condition |
+| 双线性型 | bilinear form |
+| 线性泛函 | linear functional |
+| 连续性 | continuity |
+| 强制性 | coercivity |
+| Galerkin正交性 | Galerkin orthogonality |
+| 制造解方法 | method of manufactured solutions |
+| 观测收敛阶 | observed order of convergence |
+| 材料界面 | material interface |
+| 各向异性扩散 | anisotropic diffusion |
+| 瞬态热传导 | transient heat conduction |
+| 容量矩阵 | capacity matrix |
+| theta格式 | theta method |
+| 向后Euler方法 | backward Euler method |
+| Crank–Nicolson方法 | Crank–Nicolson method |
+
+## 第18章核心术语
+
+| 中文术语 | English |
+|---|---|
+| 线弹性 | linear elasticity |
+| 位移场 | displacement field |
+| 小应变 | infinitesimal strain |
+| Cauchy应力 | Cauchy stress |
+| 各向同性线弹性 | isotropic linear elasticity |
+| Young模量 | Young's modulus |
+| Poisson比 | Poisson's ratio |
+| 平面应力 | plane stress |
+| 平面应变 | plane strain |
+| 虚功原理 | principle of virtual work |
+| 应变—位移矩阵 | strain–displacement matrix |
+| 刚体运动 | rigid-body motion |
+| 刚体模态 | rigid-body mode |
+| 常应变patch test | constant-strain patch test |
+| 反力 | reaction force |
+| 应变能 | strain energy |
+| 结构动力学 | structural dynamics |
+| Rayleigh阻尼 | Rayleigh damping |
+| Newmark方法 | Newmark method |
+| 材料状态 | material state |
+| 试算状态 | trial state |
+| 已提交状态 | committed state |
+| 一致算法切线 | consistent algorithmic tangent |
+| 体积锁定 | volumetric locking |
+
+## 第19章核心术语
+
+| 中文术语 | English |
+|---|---|
+| 不可压缩流动 | incompressible flow |
+| Newton流体 | Newtonian fluid |
+| Stokes方程 | Stokes equations |
+| Navier–Stokes方程 | Navier–Stokes equations |
+| 动量守恒 | momentum conservation |
+| 质量守恒 | mass conservation |
+| Reynolds数 | Reynolds number |
+| 混合弱形式 | mixed weak form |
+| 压力规范 | pressure gauge |
+| inf-sup条件 | inf-sup condition |
+| 压力稳定化 | pressure stabilization |
+| 鞍点问题 | saddle-point problem |
+| Schur补 | Schur complement |
+| Picard迭代 | Picard iteration |
+| Newton方法 | Newton method |
+| 参数延续 | parameter continuation |
+| 涡量 | vorticity |
+| Darcy流 | Darcy flow |
+| 渗透率 | permeability |
+| 标量输运 | scalar transport |
+| 对流—扩散—反应 | advection–diffusion–reaction |
+| Péclet数 | Péclet number |
+| 流线迎风Petrov–Galerkin | streamline upwind/Petrov–Galerkin |
+| 间断Galerkin | discontinuous Galerkin |
+| 有限体积方法 | finite volume method |
+
+## 第20章核心术语
+
+| 中文术语 | English |
+|---|---|
+| 电磁场 | electromagnetic field |
+| 静电场 | electrostatic field |
+| 相量 | phasor |
+| 时谐约定 | time-harmonic convention |
+| 复值系统 | complex-valued system |
+| 半双线性形式 | sesquilinear form |
+| 原生复数 | native complex |
+| 实虚分离 | real–imaginary splitting |
+| 复介电参数 | complex permittivity |
+| 趋肤深度 | skin depth |
+| Maxwell方程 | Maxwell's equations |
+| H(curl)空间 | H(curl) space |
+| 切向连续性 | tangential continuity |
+| Nédélec棱单元 | Nédélec edge element |
+| 边方向 | edge orientation |
+| 协变Piola映射 | covariant Piola mapping |
+| 理想电导体 | perfect electric conductor |
+| 阻抗边界 | impedance boundary condition |
+| 端口边界 | port boundary |
+| 离散de Rham序列 | discrete de Rham sequence |
+| 复Poynting向量 | complex Poynting vector |
+
+## 第21章核心术语
+
+| 中文术语 | English |
+|---|---|
+| 热—力耦合 | thermomechanical coupling |
+| 热应变 | thermal strain |
+| 热弹性 | thermoelasticity |
+| 场端口 | field port |
+| 耦合依赖图 | coupling dependency graph |
+| 单向耦合 | one-way coupling |
+| 分区耦合 | partitioned coupling |
+| 整体耦合 | monolithic coupling |
+| 固定点迭代 | fixed-point iteration |
+| 欠松弛 | under-relaxation |
+| Aitken动态松弛 | Aitken dynamic relaxation |
+| 交叉Jacobian | cross Jacobian |
+| 块预条件器 | block preconditioner |
+| 场传递 | field transfer |
+| L2投影 | L2 projection |
+| 保守重映射 | conservative remapping |
+| 常数保持 | constant preservation |
+| 积分保持 | integral preservation |
+| 多速率耦合 | multirate coupling |
+| 耦合收敛 | coupling convergence |
+| 状态提交 | state commit |
+
+## 五章之间的计算场连接
+
+第四篇的主要计算场关系为：
+
+```text
+heat source
+  -> temperature
+  -> thermal strain
+  -> displacement and stress
+
+flow boundary and body force
+  -> velocity and pressure
+  -> velocity as a field port
+  -> transported scalar
+
+frequency and electromagnetic material
+  -> complex electric field
+  -> amplitude, phase, power and loss
+```
+
+外来的量统一由**场端口**接收：`#port(comp)` 表示已给定场或前序算好的场。每个输入场都具有类型、shape、单位、空间支撑、时间层与拥有关系。
