@@ -252,7 +252,7 @@ def quarto_yml(structure: dict) -> str:
         '  title: "NML 理论与实践（教学版）"',
         '  subtitle: "从偏微分方程到多物理场求解器"',
         '  author: "NML 教学组"',
-        '  date: "教学版 A15"',
+        '  date: ""',
         "  search: true",
         '  repo-url: "https://github.com/nmllang/nml-book"',
         '  repo-branch: "main"',
@@ -288,12 +288,16 @@ def quarto_yml(structure: dict) -> str:
         "    keep-tex: true",
         "    mainfont: Noto Serif CJK SC",
         "    sansfont: Noto Sans CJK SC",
-        "    monofont: Noto Sans Mono CJK SC",
+        "    monofont: DejaVu Sans Mono",
         "    fontsize: 11pt",
         "    geometry: [margin=2.4cm]",
         "    toc: true",
         "    number-sections: true",
         "    colorlinks: true",
+        "    include-in-header:",
+        "      - text: |",
+        "          \\usepackage{stmaryrd}",
+        "          \\AtBeginDocument{\\date{教学版 A15}}",
     ]
     return "\n".join(out) + "\n"
 
