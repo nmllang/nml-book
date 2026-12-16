@@ -167,9 +167,17 @@ def check_structure(files: list[Path], labels: dict[str, str], refs: dict[str, l
     if len(chapters) != 21:
         fail("结构", f"章文件应为 21 个，实际 {len(chapters)}")
     for path in files:
-        h1_count = sum(1 for line in path.read_text(encoding="utf-8").splitlines() if line.startswith("# "))
+        lines = path.read_text(encoding="utf-8").splitlines()
+        h1_count = sum(1 for line in lines if line.startswith("# "))
         if h1_count != 1:
             fail("结构", f"{path.relative_to(ROOT)} H1 数量应为 1，实际 {h1_count}")
+        chapter_match = re.search(r"chapter-(\d+)", path.name)
+        if chapter_match:
+            current = int(chapter_match.group(1))
+            for i, line in enumerate(lines, 1):
+                named = re.match(r"^#{2,4}[ \t]+(?:练习|综合实践|定理|案例)[ \t]*(\d+)", line)
+                if named and int(named.group(1)) != current:
+                    fail("结构", f"{path.relative_to(ROOT)}:L{i} 命名编号 {named.group(1)} != 章号 {current}")
     for number in range(1, 22):
         label = f"sec-ch{number}"
         if label not in labels:

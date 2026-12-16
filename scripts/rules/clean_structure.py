@@ -74,6 +74,8 @@ _PAREN_NUM_RE = re.compile(r"([（(])(2[0-4])(?=-\d+[）)])")
 _LABEL_NUM_RE = re.compile(r"([表式图])(2[0-4])(?=-\d)")
 # 附录 C 练习编号：练习C20-3
 _EXERCISE_ID_RE = re.compile(r"(C)(2[0-4])(?=-\d)")
+# 综合实践编号：综合实践20.A（旧 20—24 章 → 17—21 章）
+_PROJECT_ID_RE = re.compile(r"(综合实践[ \t]*)(2[0-4])(?=\.[A-Z])")
 
 
 # ---- 行级编辑工具 ------------------------------------------------------------
@@ -216,6 +218,7 @@ def _renumber(text: str) -> str:
     text = _PAREN_NUM_RE.sub(lambda m: m[1] + _ar(m[2]), text)
     text = _LABEL_NUM_RE.sub(lambda m: m[1] + _ar(m[2]), text)
     text = _EXERCISE_ID_RE.sub(lambda m: m[1] + _ar(m[2]), text)
+    text = _PROJECT_ID_RE.sub(lambda m: m[1] + _ar(m[2]), text)
     # 篇号
     text = text.replace("第五篇", "第四篇")
 
