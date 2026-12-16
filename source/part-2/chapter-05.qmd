@@ -1,6 +1,6 @@
-# 第五章 NML设计原则（Design Principles）与四层体系（Four-Layer Architecture） {#sec-ch5}
+# NML设计原则（Design Principles）与四层体系（Four-Layer Architecture） {#sec-ch5}
 
-## 本章学习目标（Learning Objectives）
+## 本章学习目标（Learning Objectives） {.unnumbered}
 
 完成本章后，读者能够：
 
@@ -12,7 +12,7 @@
 6. 从Poisson项目识别NML源程序的完整信息流；
 7. 为一个新的PDE问题选择合适的资源分层。
 
-## 5.1 数值PDE建模语言的任务
+## 数值PDE建模语言的任务
 
 数值PDE求解包含数学建模、离散化、代数求解、执行控制和结果解释。NML把这些活动组织为具有明确语义的源程序，使数学对象能够沿编译路径进入可执行求解器。
 
@@ -25,9 +25,9 @@
 
 NML以四层体系分别承载这四类问题。
 
-## 5.2 八项设计原则
+## 八项设计原则
 
-### 5.2.1 数学语义显式化（Explicit Mathematical Semantics）
+### 数学语义显式化（Explicit Mathematical Semantics）
 
 源程序直接声明未知量（`unknown`）、端口输入（`#port(...)`）、材料参数（`material`）、模型参数（`parameter`）、积分域（integration domain）和贡献槽（contribution slot）。数学对象在源程序、抽象语法树（abstract syntax tree, AST）和NML中间表示（NML intermediate representation, N-IR）中保持可追踪对应。
 
@@ -58,7 +58,7 @@ end
 - **每个弱形式项都要显式乘`vol`，且只能乘一次。** 漏乘等于把积分测度当成1；乘两次会得到错误量级。
 - **贡献槽只有四个**：`mass`、`damp`、`stif`、`load`。没有`residual`槽，也没有`jacobian`槽——非线性问题靠`sample`让系数依赖场值，见§7.9。
 
-### 5.2.2 关注点分离（Separation of Concerns）
+### 关注点分离（Separation of Concerns）
 
 数学公式、计算场组织、数值算法和执行顺序分别进入不同资源。每一层拥有清晰职责：
 
@@ -71,7 +71,7 @@ end
 
 这种分层支持同一`formula`组合不同单元与算法，也支持同一算法服务多个具有相同代数结构的问题。
 
-### 5.2.3 依赖关系显式化（Explicit Dependencies）
+### 依赖关系显式化（Explicit Dependencies）
 
 多物理场项目中的数据流使用计算场端口表达。本公式要求解的量写入`unknown`，从其他计算场读进来的量声明为端口`#port(...)`，`model`负责建立端口与具体计算场之间的映射。
 
@@ -87,7 +87,7 @@ $$ {#eq-5-2}
 
 端口与`unknown`的区分是硬性的：一个量要么是"本公式求解的"，要么是"别人给的"，不存在中间状态。这条区分决定了后端能否正确建立依赖边。
 
-### 5.2.4 类型与形状可检查（Checkable Types and Shapes）
+### 类型与形状可检查（Checkable Types and Shapes）
 
 NML区分整数（`int`）、实数（`real`）、布尔值（`bool`）、字符串（`string`）、复数（`cplx`）和张量（`ten(rank)`）。静态语义分析（static semantic analysis）检查表达式类型、张量秩（tensor rank）、形状（shape）和运算相容性。
 
@@ -95,7 +95,7 @@ NML区分整数（`int`）、实数（`real`）、布尔值（`bool`）、字符
 
 复数的类型名是`cplx`，构造器是`|a; b|`——**没有**`complex(...)`这类工厂调用。张量类型写作`ten(rank)`，构造器是`ten(...)`——**没有**`matrix(...)`或`tensor(...)`。
 
-### 5.2.5 可组合性（Composability）
+### 可组合性（Composability）
 
 资源通过具名引用组合。一个计算项目可以复用标准库中的单元、积分规则、材料函数和求解算法。资源接口包含名称、参数、类型、形状和语义角色。
 
@@ -111,13 +111,13 @@ $$
 +\text{Workflow}.
 $$ {#eq-5-3}
 
-### 5.2.6 确定性下译（Deterministic Lowering）
+### 确定性下译（Deterministic Lowering）
 
 同一源程序、同一资源集合和同一编译配置产生确定的N-IR结构。名称解析、类型推导、公式展开、局部索引排序和后端布局均采用稳定规则。
 
 确定性下译使读者能够逐步理解：一段NML代码如何形成局部矩阵，局部矩阵如何装配成全局系统，全局系统如何进入求解器。
 
-### 5.2.7 可扩展性（Extensibility）
+### 可扩展性（Extensibility）
 
 NML通过标准库（standard library）和后端接口（backend interface）组织可复用能力与实现适配。
 
@@ -125,7 +125,7 @@ NML通过标准库（standard library）和后端接口（backend interface）�
 
 `element`与`quadrature`两类按逻辑名引用，不属于核心语言的四类领域资源，也不属于通用程序单位`function`。这是"核心 / 离散"的边界，不是"主要 / 次要"的区分——换一套离散方法时，被替换掉的正是这两类资源。
 
-### 5.2.8 规范拼写与别名（Canonical Spelling and Aliases）
+### 规范拼写与别名（Canonical Spelling and Aliases）
 
 NML为每个缩写型关键字规定唯一**规范拼写**（canonical spelling），同时接受完整词形作为别名。例如：
 
@@ -140,9 +140,9 @@ NML为每个缩写型关键字规定唯一**规范拼写**（canonical spelling�
 
 声明类关键字没有缩写别名：`formula`不写`form`，`unknown`不写`unknowns`，`coor`不写`coordinates`，`parameter`不写`parameters`。这类"完整词形"本身就是规范形式。
 
-## 5.3 四层体系总览
+## 四层体系总览
 
-### 5.3.1 第一层：`formula`
+### 第一层：`formula`
 
 `formula`称为公式定义（formula definition）。它描述一个局部数学公式，包括：
 
@@ -162,7 +162,7 @@ NML为每个缩写型关键字规定唯一**规范拼写**（canonical spelling�
 
 按积分域划分，公式分为**域公式**（`formula ... : domain`，默认）与**边界公式**（`formula ... : boundary`）。边界公式积分域比父单元低一维，它的`coor`声明边界**自身**的参数坐标——三维体的边界面是二维的，所以三维问题的边界公式写`coor(x, y)`。这是边界公式最容易写错的地方。
 
-### 5.3.2 第二层：`model`
+### 第二层：`model`
 
 `model`称为计算模型。它组织：
 
@@ -176,7 +176,7 @@ NML为每个缩写型关键字规定唯一**规范拼写**（canonical spelling�
 
 `model`把局部公式放入完整计算问题。
 
-### 5.3.3 第三层：`algorithm`
+### 第三层：`algorithm`
 
 `algorithm`称为数值算法。它定义：
 
@@ -191,7 +191,7 @@ NML为每个缩写型关键字规定唯一**规范拼写**（canonical spelling�
 
 `algorithm`里**不能**出现`start(...)`或`solve(...)`——调度在算法层是禁区，那是`workflow`的职责。这条边界是硬性的。
 
-### 5.3.4 第四层：`workflow`
+### 第四层：`workflow`
 
 `workflow`称为执行流程。它负责：
 
@@ -208,7 +208,7 @@ NML为每个缩写型关键字规定唯一**规范拼写**（canonical spelling�
 
 注意语句的允许位置：`formula`体内**不允许**I/O与`start` / `solve`；`algorithm`体内不允许`start` / `solve`；只有`workflow`与`model`的内嵌workflow块能写调度原语。完整允许表见§9.2。
 
-## 5.4 横向资源
+## 横向资源
 
 四层体系由多类横向资源支持。
 
@@ -227,9 +227,9 @@ NML为每个缩写型关键字规定唯一**规范拼写**（canonical spelling�
 
 资源查找键（六类资源的`logical_name`与坐标签名）是**大小写不敏感**的，匹配前统一ASCII小写归一；而标识符（局部量、未知量、坐标变量、参数名）是**大小写敏感**的，`T`与`t`是两个不同的量。完整分层规则见§4.6。
 
-## 5.5 四层之间的数据流
+## 四层之间的数据流
 
-### 5.5.1 单场问题
+### 单场问题
 
 Poisson项目的数据流为
 
@@ -282,7 +282,7 @@ end
 
 `elem = q4`与`quad = g2`必须**分开写**。写成`elem = q4g2`是非法写法——单元类型与积分规则是两个独立的选择，把它们压进一个名字会让覆盖关系无法表达。
 
-### 5.5.2 单向多物理场问题
+### 单向多物理场问题
 
 热—力单向耦合中，温度计算场作为力学公式的端口输入：
 
@@ -329,7 +329,7 @@ end
 
 依赖图为有向无环图（directed acyclic graph, DAG）。执行顺序沿依赖方向展开。
 
-### 5.5.3 双向耦合问题
+### 双向耦合问题
 
 双向分区耦合（two-way partitioned coupling）包含循环依赖。`model`声明双方端口，`workflow`把循环依赖转换为显式耦合迭代：
 
@@ -343,7 +343,7 @@ $$ {#eq-5-5}
 
 这里$m$为耦合迭代索引（coupling-iteration index）。松弛（relaxation）与收敛判据（convergence criterion）在`workflow`或专用耦合算法中定义。
 
-## 5.6 源程序到N-IR的分层保持
+## 源程序到N-IR的分层保持
 
 编译器为四层资源建立对应的中间结构：
 
@@ -358,7 +358,7 @@ $$ {#eq-5-5}
 
 依赖边有两类，分别记录、合并后才用于调度拓扑排序：公式调用形成的**输入边**（`FormulaInputEdge`）与算法跨场状态读写形成的**状态边**（`AlgorithmStateEdge`）。
 
-## 5.7 资源归属的判断方法
+## 资源归属的判断方法
 
 面对一个新需求，可以用下表选择资源位置。
 
@@ -377,7 +377,7 @@ $$ {#eq-5-5}
 
 最后两行的区分常被混淆：`mhs`是**每个积分点一份**的材料历史，份数等于生效积分规则的点数；`name::state`是算法级的具名持久标量，与时间步相关而与积分点无关。把后者写进`mhs`会得到按积分点复制的冗余存储。
 
-## 5.8 常见错误与排查（Common Errors and Troubleshooting）
+## 常见错误与排查（Common Errors and Troubleshooting）
 
 | 现象 | 原因 | 调整方法 |
 |---|---|---|
@@ -392,7 +392,7 @@ $$ {#eq-5-5}
 | 多场循环依赖没有执行策略 | 依赖图缺少迭代展开 | 在`workflow`中声明耦合顺序和收敛条件 |
 | 同名资源解析到多个候选 | 短名称存在歧义 | 使用规范限定名 |
 
-## 5.9 练习与项目（Exercises and Projects）
+## 练习与项目（Exercises and Projects）
 
 1. 将Poisson项目中的每一行分别归入`formula`、`model`、`algorithm`或`workflow`职责。
 2. 为瞬态热传导列出四层资源需要表达的内容。
@@ -404,7 +404,7 @@ $$ {#eq-5-5}
 8. 比较整体耦合（monolithic coupling）与分区耦合（partitioned coupling）在`model`、`algorithm`和`workflow`中的表达差异。
 9. 说明`mhs`通道与`name::state`各自的适用范围，并各举一个只能用其中之一的例子。
 
-## 5.10 学习检查表（Learning Checklist）
+## 学习检查表（Learning Checklist）
 
 - [ ] 我能说明NML四层对象各自解决的问题。
 - [ ] 我能把数学公式、计算模型、数值算法和执行顺序放入对应层次。
@@ -414,6 +414,6 @@ $$ {#eq-5-5}
 - [ ] 我能说明贡献槽只有四个，以及非线性问题如何绕过`residual`槽。
 - [ ] 我能说明N-IR如何保持四层语义结构。
 
-## 5.11 本章小结（Chapter Summary）
+## 本章小结（Chapter Summary）
 
 NML把数值PDE项目组织为公式定义、计算模型、数值算法和执行流程四个层次。`formula`承载局部数学贡献，`model`组织计算场与离散资源，`algorithm`形成并更新代数系统，`workflow`安排完整执行顺序。函数属于核心语言；单元、积分规则作为离散资源按逻辑名引用；标准库、后端和运行时提供横向支持。显式数学语义、关注点分离、依赖关系、类型与形状、可组合性、确定性下译、可扩展性和规范拼写共同构成NML的设计基础。

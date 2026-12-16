@@ -675,8 +675,8 @@ def trim_femweak(text: str) -> str:
     )
     text = _rewrite_lines(
         text,
-        "## A.7 扩展资源 `element` / `quadrature`",
-        "## A.7 离散资源 `element` / `quadrature`",
+        "### A.7 扩展资源 `element` / `quadrature`",
+        "### A.7 离散资源 `element` / `quadrature`",
     )
     text = _rewrite_lines(
         text,

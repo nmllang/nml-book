@@ -27,6 +27,9 @@ from refs import convert_refs  # noqa: E402
 
 FENCE = re.compile(r"^[ ]{0,3}(`{3,}|~{3,})")
 HEADING = re.compile(r"^(#{1,6})[ \t]+(.*?)[ \t]*$")
+HEADING_NUMBER = re.compile(
+    r"^(?:第[零〇一二三四五六七八九十百]+章|附录[A-F]\b|\d+(?:\.\d+)+|[A-F]\.\d+(?:\.\d+)?)[ \t]+"
+)
 CN_DIGITS = {
     "零": 0, "〇": 0, "一": 1, "二": 2, "三": 3, "四": 4,
     "五": 5, "六": 6, "七": 7, "八": 8, "九": 9,
@@ -118,11 +121,18 @@ def promote(block: list[str], offset: int = 1) -> list[str]:
     """块内所有标题降一级数字（H2→H1），围栏内不动。
 
     ``offset`` 为级别减小的量；章文件把 H2 提升为 H1，故 offset=1。
+    源稿标题自带章/节/附录编号，而 ctexbook 会自动编号；此处统一去掉
+    手工编号，避免目录中出现“第一章 第一章”“1.2 1.1”等双层编号。
     """
     lines = list(block)
     for line_no, level, title in headings(lines):
-        new_level = max(1, level - offset)
-        lines[line_no] = "#" * new_level + " " + title
+        # 块内源稿误写的 H1（如附录 A 的 A.7）不能当成新章/新附录，降级为 H2。
+        new_level = 2 if level == 1 else max(1, level - offset)
+        clean = HEADING_NUMBER.sub("", title, count=1)
+        new_line = "#" * new_level + " " + clean
+        if clean.startswith("本章学习目标（Learning Objectives）"):
+            new_line = add_attr(new_line, ".unnumbered")
+        lines[line_no] = new_line
     return lines
 
 
@@ -262,7 +272,9 @@ def quarto_yml(structure: dict) -> str:
         "    - index.qmd",
     ]
     for part in structure["parts"]:
-        out.append(f'    - part: "{part["part"]}"')
+        # ctexbook 会自动生成“第一部分/第二部分”，篇名本身不再重复“第一篇”。
+        part_title = re.sub(r"^第[一二三四五六七八九十百]+篇[ \t]+", "", part["part"])
+        out.append(f'    - part: "{part_title}"')
         out.append("      chapters:")
         for item in part["chapters"]:
             out.append(f"        - {item}")

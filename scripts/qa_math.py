@@ -23,6 +23,10 @@ FENCE = re.compile(r"^[ ]{0,3}(`{3,}|~{3,})")
 LABEL = re.compile(r"\{#([^\s}]+)")
 REF = re.compile(r"@((?:eq|tbl)-\d+-\d+[A-Za-z]*|sec-ch\d+)")
 NUMBER_LINE = re.compile(r"\\qquad\\qquad\\text\{（")
+HEADING_LINE = re.compile(r"^(#{1,6})[ \t]+(.*)$")
+MANUAL_HEADING_NUMBER = re.compile(
+    r"^(?:第[零〇一二三四五六七八九十百]+章|附录[A-F]\b|\d+(?:\.\d+)+|[A-F]\.\d+(?:\.\d+)?)[ \t]+"
+)
 CN_NUM = re.compile(r"^# 第([零〇一二三四五六七八九十百]+)章")
 FORBIDDEN = (
     "第四篇 编译", "第六篇 精通", "fem-weak", "离散化专用规范",
@@ -122,6 +126,13 @@ def check_file(path: Path, labels: dict[str, str], refs: dict[str, list[str]]) -
                     labels[label] = f"{rel}:L{i + 1}"
         if fences[i] or math[i]:
             continue
+        heading = HEADING_LINE.match(line)
+        if heading:
+            title = heading.group(2).strip()
+            if MANUAL_HEADING_NUMBER.match(title):
+                fail(rel, f"L{i + 1} 标题残留手工编号：{title[:40]}")
+            if title.startswith("本章学习目标（Learning Objectives）") and ".unnumbered" not in title:
+                fail(rel, f"L{i + 1} 本章学习目标缺少 .unnumbered")
         if NUMBER_LINE.search(line) or "\\tag" in line:
             fail(rel, f"L{i + 1} 残留手写公式编号或 \\tag")
         if line.strip() in (r"\(", r"\)", r"\[", r"\]") or r"\(" in line or r"\)" in line:
@@ -155,6 +166,10 @@ def check_structure(files: list[Path], labels: dict[str, str], refs: dict[str, l
     chapters = [p for p in files if re.search(r"chapter-\d+\.qmd$", p.name)]
     if len(chapters) != 21:
         fail("结构", f"章文件应为 21 个，实际 {len(chapters)}")
+    for path in files:
+        h1_count = sum(1 for line in path.read_text(encoding="utf-8").splitlines() if line.startswith("# "))
+        if h1_count != 1:
+            fail("结构", f"{path.relative_to(ROOT)} H1 数量应为 1，实际 {h1_count}")
     for number in range(1, 22):
         label = f"sec-ch{number}"
         if label not in labels:
@@ -193,6 +208,9 @@ def check_structure(files: list[Path], labels: dict[str, str], refs: dict[str, l
             fail("审计", f"refs-map 映射目标缺失：{row['new']}（{row['kind']}）")
 
     yml = (ROOT / "_quarto.yml").read_text(encoding="utf-8")
+    for part_title in re.findall(r'^\s*- part: "(.*?)"\s*$', yml, re.M):
+        if re.match(r"^第[一二三四五六七八九十百]+篇[ \t]", part_title):
+            fail("_quarto.yml", f"篇名残留手工编号：{part_title}")
     listed = set(re.findall(r"^\s*-\s+((?:source/[\w\-/]+|index)\.qmd)\s*$", yml, re.M))
     actual = {p.relative_to(ROOT).as_posix() for p in files}
     for missing in sorted(actual - listed):
