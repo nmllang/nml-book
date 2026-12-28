@@ -1,46 +1,48 @@
 # nml-book
 
-NML 教学版全书（A15）的独立仓库，以 Quarto Book 形式组织：一份源稿同时产出网页书与印刷版 PDF。仓库只收录成品书内容；编程指南、迁移指南、规范文档与基准测试集分别维护，不在本仓。
+[简体中文](README.zh-CN.md) | English
 
-## 目录约定
+Standalone repository for the complete NML teaching book (A15), organized as a Quarto Book: a single source produces both the web book and the print PDF. This repository contains only the finished book; the programming guide, migration guide, specification documents, and benchmark suite are maintained separately.
 
-- `source/`：Quarto Book 章节源稿。四篇各占 `part-N/`，含 `index.qmd` 篇章导读与 21 个 `chapter-NN.qmd`；`appendix/` 收录附录 A—F、练习与参考文献页。
-- `_quarto.yml`：书目配置，定义章节顺序、HTML/PDF 格式、文献与下载项。
-- `scripts/build_book.py`：从只读的 A15 源稿一次性重建整本书（清洗 → 裁剪 → 语义引用 → 拆章 → 生成 `_quarto.yml`）。
-- `scripts/rules/`：清洗、裁剪与引用转换规则，供重建脚本调用。
-- `scripts/qa_math.py`：静态验收，检查数学定界符、引用目标、标签唯一性、围栏配对与章节结构。
-- `refs-map.csv`、`link-debt.md`：旧编号到语义标签的映射与未能解析的引用清单。
-- `references.bib`：书末参考阅读对应的 BibTeX 条目。
-- `.github/workflows/book.yml`：CI 与发布门禁。
+## Directory layout
 
-## 重建源稿
+- `source/`: Quarto Book chapter sources. Four parts each in `part-N/`, with an `index.qmd` part introduction and 21 `chapter-NN.qmd` files; `appendix/` contains Appendices A–F, exercises, and references.
+- `_quarto.yml`: book configuration, defining chapter order, HTML/PDF formats, bibliography, and download items.
+- `scripts/build_book.py`: rebuilds the entire book in one pass from the read-only A15 source (clean → trim → semantic references → split into chapters → generate `_quarto.yml`).
+- `scripts/rules/`: cleaning, trimming, and reference conversion rules used by the rebuild script.
+- `scripts/qa_math.py`: static QA checking math delimiters, reference targets, label uniqueness, fenced block pairing, and chapter structure.
+- `refs-map.csv`, `link-debt.md`: mapping from legacy numbers to semantic labels, and the list of unresolved references.
+- `references.bib`: BibTeX entries for the further-reading list at the end of the book.
+- `.github/workflows/book.yml`: CI and release gates.
 
-重建脚本默认从同级仓库的只读源稿读取；源稿本身不在本仓，也不被脚本修改：
+## Rebuilding from source
+
+By default, the rebuild script reads the read-only source from a sibling repository; the source itself is not in this repository and is never modified by the script:
 
 ```bash
 python scripts/build_book.py
 python scripts/build_book.py --source /path/to/A15.md --root /path/to/nml-book
 ```
 
-重建是确定性的：相同源稿与规则会产出完全相同的文件。若只想验收现有源稿，不重建：
+Rebuilds are deterministic: the same source and rules produce identical files. To run QA on the existing source without rebuilding:
 
 ```bash
 python scripts/qa_math.py source
 ```
 
-## 渲染
+## Rendering
 
-本地渲染需要 Quarto、Pandoc 与 XeLaTeX（含 `fonts-noto-cjk` 中文字体）：
+Local rendering requires Quarto, Pandoc, and XeLaTeX (including the `fonts-noto-cjk` CJK font):
 
 ```bash
 quarto render --to html
 quarto render --to pdf
 ```
 
-HTML 产物写入 `_book/`，已在 `.gitignore` 中忽略。CI 负责渲染验证，本地不要求安装工具链；PDF 中的 `keep-tex: true` 会保留 LaTeX 源，供排版方二次修改。
+HTML output is written to `_book/`, which is listed in `.gitignore`. CI handles render verification, so installing the toolchain locally is not required. `keep-tex: true` in the PDF output retains the LaTeX source for further typesetting work.
 
-## CI 与发布
+## CI and releases
 
-`book.yml` 在 PR 与 `main` 推送上执行静态验收与 HTML 渲染，不发布。评审期不做在线预览：Pages 部署步骤与 `deploy` 作业由仓库变量 `PAGES_ENABLED` 门控，未设为 `true` 时只校验不部署。
+`book.yml` runs static QA and HTML rendering on pull requests and pushes to `main`, without publishing. No online preview is provided during review: the Pages deployment step and `deploy` job are gated by the repository variable `PAGES_ENABLED`; unless it is set to `true`, the workflow only validates.
 
-印刷版只在 `book-v*` 标签上产出：PDF 与 LaTeX 源上传到 GitHub Release，并进入 `print/vX.Y/` 冻结快照。`book-v*` 标签一旦发布，快照不再接受正文修改，勘误走 `errata.md` 与下一版。
+Print editions are produced only on `book-v*` tags: the PDF and LaTeX source are uploaded to a GitHub Release and frozen as a `print/vX.Y/` snapshot. Once a `book-v*` tag is published, its snapshot no longer accepts content changes; errata go into `errata.md` and the next edition.
