@@ -512,12 +512,12 @@ $$ {#eq-20-33}
 ```nml
 workflow frequency_sweep(#a)
   for j in 1:n_frequency
-    solve(#a, method = harmonic)
+    solve(#a)
   end
 end
 ```
 
-各频率点的角频率由项目输入或运行时量提供；相邻解作初值的重用属于 `algorithm` 与 `workflow` 的迭代层职责。规范上的参数就地覆盖写法（`with omega = ...`）当前解析器尚未落地，本书给出的是可运行骨架，参数覆盖待工具链补齐后补回。
+各频率点的角频率由项目输入或运行时量提供；相邻解作初值的重用属于 `algorithm` 与 `workflow` 的迭代层职责。规范上的参数就地覆盖写法（`with omega = ...`）当前解析器尚未落地，本书给出的是可运行骨架，参数覆盖待工具链补齐后补回。`#a` 绑定的算法由 `model` 场头决定，`solve` 省略 `method` 即取默认调度命令；`method` 的取值域是后端命令目录里的调度命令，不接受算法资源名或物理类别名（§10.3.2）。
 
 ## 复数误差与结果比较
 

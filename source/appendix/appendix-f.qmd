@@ -295,6 +295,8 @@
 | 强制性 | coercivity | 双线性形式提供下界控制的性质 | 第3、4章 |
 | 求积规则 | quadrature rule | 积分点与积分权组成的数值积分资源 | [@sec-ch13] |
 | 求解器 | solver | 求解线性、非线性或特征值系统的算法组件 | 第9、15、16章 |
+| 求解原语 | solve | 在`workflow`中对目标场执行一次求解或更新 | [@sec-ch10] |
+| 启动原语 | start | 在`workflow`中建立计算场的运行状态 | [@sec-ch10] |
 | 区域 | domain | 数学积分和PDE定义的空间集合 | 第2、3、7章 |
 | 区域分区 | domain partition | 将计算区域划分为具有不同属性的子区域 | 第8、17、21章 |
 | 曲线坐标 | curvilinear coordinate | 由一般坐标映射定义的坐标系统 | 第13、20章 |

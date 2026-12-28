@@ -856,7 +856,7 @@ workflow nonlinear_equilibrium(
   iteration = 0
 
   while !converged && iteration < max_iterations
-    solve(#u, method = newton_increment)
+    solve(#u)
 
     resratio = $resnorm(#u)
     incratio = $incnorm(#u)
@@ -873,7 +873,7 @@ workflow nonlinear_equilibrium(
 end
 ```
 
-`workflow` 显式控制迭代：每轮 `solve(#u, method = newton_increment)`，再用外部过程 `$resnorm` / `$incnorm` 读取残量与增量尺度（外部过程名是单标识符，`$` 后不接限定名）。算法只报告收敛状态，是否继续迭代由流程决定（见 §9.11、§10.8）。
+`workflow` 显式控制迭代：每轮 `solve(#u)`，再用外部过程 `$resnorm` / `$incnorm` 读取残量与增量尺度（外部过程名是单标识符，`$` 后不接限定名）。算法只报告收敛状态，是否继续迭代由流程决定（见 §9.11、§10.8）。`#u` 在 `model` 的 `field` 块里绑定本节声明的算法（场头写作 `#u newton_increment`），因此 `solve` 省略 `method` 即取默认调度命令——`method` 选的是调度命令，不是算法资源名（§10.3.2）。
 
 ## NML分区耦合流程
 

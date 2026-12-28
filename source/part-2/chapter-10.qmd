@@ -133,15 +133,19 @@ end
 
 ## 基本执行语句
 
+`start`与`solve`是`workflow`层的**调度原语**，只出现在`workflow`资源体与`model`内嵌`workflow`块中；`formula`与`algorithm`体内禁止调用调度原语（§9.2），`function`体的文法也不含这两个原语。
+
+两个原语共用同一条调用形状：第一个位置实参恰好一个，必须是本`workflow`的场形参（计算场引用`#name`），它是被调度的**目标场**；其余位置实参不合法。具名实参的键集合分别由`start`与`solve`规定，解析期不校验具名键，未知键、重复键与键值形态都在下译期判定。
+
 ### `start`：建立初始状态
 
-`start`建立计算场的初始状态（initial state）：
+`start`建立计算场的运行状态（initial state）：自由度与编号、单元表、装配所需的矩阵与右端缓冲，以及该场的初始条件层。
 
 ```nml
 start(#a)
 ```
 
-它可以带method选择启动所用的算法资源：
+它可以带`method`选择本次启动所用的**调度命令**（不是算法资源——`method`不改变场头绑定的算法，见下节）：
 
 ```nml
 start(#a, method = explm)
@@ -149,35 +153,98 @@ start(#a, method = explm)
 
 初值本身由`algorithm`的`initial(...)`声明与项目输入共同决定，不是`start`的参数——`start`只发起"把这个场初始化到$t=0$状态"这个动作。
 
+`start`的三条约束：
+
+- **只接受一个具名键`method`**：`dep`、`dep2`与整数实参都不属于`start`，写上去是硬错误。
+- **目标场必须是本`workflow`的场形参**：在顶层`workflow`中，实参由调用点按形参位置绑定，引用形参之外的场不合法。
+- **解析期不校验具名键**：未知键、重复键与键值形态在下译期判定。
+
+`start`**不是**`solve`的前置条件：没有可建立的初始状态的场（应力恢复、显式推进的依赖场等派生场）可以只`solve`不`start`（见下文「段归属、书写顺序与重复」）。
+
 ### `solve`：执行一次求解
 
-`solve`触发计算场绑定的算法：
+`solve`对目标场执行**一次**求解或更新：
 
 ```nml
 solve(#a)
 ```
 
-带算法选择与依赖声明：
+带调度命令选择与依赖声明：
 
 ```nml
 solve(#b, method = exp, dep = #a)
 ```
 
-`solve`的两个具名参数：
+`solve`的具名实参：
 
-| 参数 | 含义 |
-|---|---|
-| `method` | 本次调用使用的算法资源名；省略时用场头绑定的算法 |
-| `dep` | 本场求解所依赖的计算场；显式声明依赖边 |
+| 键 | 值 | 含义 |
+|---|---|---|
+| `method` | 裸标识符 | 本次调用选用的调度命令 |
+| `dep` | 场引用 | 本次调用的第一个依赖源场 |
+| `dep2` | 场引用 | 本次调用的第二个依赖源场，只在该`method`需要两个依赖实参时合法 |
+| 其余 | 整数字面量 | 由后端命令目录为该`method`声明的具名整数实参 |
+
+- **`method`选的是调度命令，不是算法资源名**。取值域由后端专用规范规定；省略时取该调用形态的默认条目。`method`**不改变**计算场在`model`中绑定的算法——场头算法仍决定该场的装配与核生成，`method`只决定这一次调度用哪条命令。两者不同名是合法的（语料`models/cgm.nml`的`#a nell`配`method = cgm`）。`method`的值必须是裸标识符，写成字符串字面量不合法。不在后端命令目录里的名字（算法资源名、物理类别名等）属未知`(调用, method)`组合，是下译期硬错误（`E-NML-COMMAND-UNSUPPORTED`）。
+- **取值规则**：`default`是保留字，`method = default`写不出来，省略`method`才是取默认条目的写法；取值按大小写折叠匹配（`method = STR`等价于`method = str`），但具名键名必须小写（`Method = str`读不到`method`，会静默按默认条目下译）。
+- **`dep` / `dep2`**显式声明本次调用的依赖源场，且必须与`model`中该场的端口 / 状态绑定一致（`#b exp(#state = #a)`对应`solve(#b, method = exp, dep = #a)`）。未知键、重复键、该`method`不接受的键一律是硬错误。
+- **具名整数实参**由后端命令目录为该`method`声明，必须是整数字面量且必须给全；目录未声明的整数键不得书写。
+
+`solve`可用的`method`取值（当前后端命令目录登记的 14 个，清单与约束以实现契约 §15.1 为准）：
+
+| `method` | 做什么 | 状态 |
+|---|---|---|
+| 省略 | 隐式求解：形成矩阵与右端、调用求解器、更新解 | 已落地 |
+| `exp` | 显式推进：只形成单元贡献，不解方程组 | 已落地 |
+| `str` | 应力恢复：几何与自由度全部取目标场自身 | 已落地 |
+| `strsp` | 超参应力恢复 | 已落地 |
+| `expsp` | 超参显式推进（当前限`q9` → `q4`） | 已落地 |
+| `explm` | 显式Lagrange乘子，须与`start(method = explm)`成对 | 已落地 |
+| `expcgm` | 显式网格传递：默认网格 → 非默认网格 | 已落地 |
+| `cgm` | 隐式网格传递求解，须同时给`dep`与`dep2` | 已落地 |
+| `fcgm` | 反向网格传递求解，须给`dep`与整数实参`act` | 已落地 |
+| `check` | 求解并把残差写入依赖场的节点值缓冲 | 已落地 |
+| `struct` / `lm` / `expstruct` / `fexp` | 目录已登记但未落地 | 占位：下译通过、退出码 0，只生成占位产物，运行期才报错 |
+
+`start`只有三个取值：省略（常规初始化）、`exp`（显式格式的初始化）、`explm`（显式Lagrange乘子的初始化）。`startmix`不是可写的`method`——它由生成期按 mix-class 规则自动改写得到。
+
+`dep2`与整数实参同现的例子（逐字取自语料`workflow/cgm.nml`）：
+
+```nml
+// workflow cgm — D4b explicit chain: SOLVcgm primary fine1 fine2,
+// fcgm transfer back to the default/coarse grid, then stress projection.
+// The caller must declare fine1/fine2 on the same non-default mesh and
+// primary on the default mesh. Iteration is expressed by the caller's loop.
+workflow cgm(#primary, #fine1, #fine2, #stress)
+  start(#primary)
+  start(#fine1)
+  start(#fine2)
+  solve(#primary, method = cgm, dep = #fine1, dep2 = #fine2)
+  solve(#fine1, method = fcgm, dep = #primary, act = 0)
+  solve(#fine2, method = fcgm, dep = #primary, act = 1)
+  solve(#stress, method = str, dep = #primary)
+end
+```
+
+其中`act`是后端命令目录为`method = fcgm`声明的具名整数实参；`#stress`只有`solve`没有`start`——派生场由所依赖场的求解结果经`solution`段更新。
 
 一次`solve`调用包含四个主要步骤：
 
-1. 读取依赖与本场当前状态；
-2. 执行算法的预计算阶段；
+1. 读取依赖场与本场当前状态；
+2. 重算该场`algorithm`的`precompute`块（重算周期是每次`solve(#f)`调用，§9.5）；
 3. 形成并求解离散方程；
 4. 由`solution`段更新状态。
 
 **`solve`不接受`dt`、`time`、`tolerance`之类的任意具名参数。** 时间步长通过`runtime`变量传递（§10.5），容差与迭代上限属于算法与后端配置。这条限制是有意的：它把"数值策略"留在算法层，把"调用几次"留在流程层。
+
+### 段归属、书写顺序与重复
+
+- **段归属由原语种类决定，不由书写位置决定**：`start`建立的运行状态属于**初始化**，在时间推进开始之前完成且只执行一次；`solve`属于**循环体**，参与时间推进。把`start`写在`solve`之后、或写进`for` / `while`体内，都不改变这一点——它不会随循环重复执行。具体段位由后端专用规范规定。
+- **同段内按书写顺序执行**：同一段内的`start`之间、`solve`之间按书写顺序执行。第八章「模型依赖图」约束的是`model`声明层的场间依赖推导（拓扑排序），不约束`workflow`语句的执行顺序；两者不得互相推导。
+- **依赖先行**：`dep` / `dep2`声明的依赖场必须在同一执行路径上先于本场被求解；依赖场在所有路径上都未先行求解是硬错误。
+- **不要求`start`先于`solve`**，也不得因为某场缺少`start`而报错。同一场多次`start`、多次`solve`都合法——后者是非线性迭代与子步的常态。
+- **派生场必须显式调度**：只`solve`不`start`的场，其状态由所依赖场的求解结果经`solution`段更新得到。实现不得根据场名、算法名或依赖关系自动插入调度。
+
+违反上述规则的诊断码见实现契约 §2.1；其中哪些已落地、哪些仍缺，以实现契约的照实记录为准。
 
 ### `read`与`write`：逻辑域读写
 
@@ -735,7 +802,7 @@ N-IR保留源程序位置、计算场身份和作用域信息，使运行消息�
 | 双向耦合缺少收敛条件 | 循环没有终止判据 | 同时设置误差容差与最大迭代次数 |
 | 输出节拍依赖浮点相等判断 | 某些目标时刻没有输出 | 用整数步计数器，或带容差的时间比较 |
 | 时间循环写入`algorithm` | 调度越界 | 时间循环只在`workflow` |
-| 依赖顺序只按书写顺序 | 没用`dep`声明依赖 | 显式写`dep = #a` |
+| 以为`dep`决定执行顺序 | 混淆了`model`声明层与`workflow`语句层 | `dep`声明依赖源场并须与端口 / 状态绑定一致；同段语句仍按书写顺序执行（§10.3.3） |
 
 ## 练习与项目（Exercises and Projects）
 
