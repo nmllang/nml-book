@@ -46,3 +46,11 @@ HTML output is written to `_book/`, which is listed in `.gitignore`. CI handles 
 `book.yml` runs static QA and HTML rendering on pull requests and pushes to `main`, without publishing. No online preview is provided during review: the Pages deployment step and `deploy` job are gated by the repository variable `PAGES_ENABLED`; unless it is set to `true`, the workflow only validates.
 
 Print editions are produced only on `book-v*` tags: the PDF and LaTeX source are uploaded to a GitHub Release and frozen as a `print/vX.Y/` snapshot. Once a `book-v*` tag is published, its snapshot no longer accepts content changes; errata go into `errata.md` and the next edition.
+
+## License
+
+Copyright (c) 2026 NewtonRank (理秩科技).
+
+- Documentation, specification text, and examples in this repository are licensed under [Creative Commons Attribution 4.0 International (CC BY 4.0)](https://creativecommons.org/licenses/by/4.0/); see [LICENSE](LICENSE). Sharing and adaptation, including commercial use, are permitted with attribution.
+- Tooling and scripts under `scripts/` are licensed under [Apache License 2.0](https://www.apache.org/licenses/LICENSE-2.0); see [LICENSE-CODE](LICENSE-CODE) and [scripts/NOTICE](scripts/NOTICE).
+- Third-party assets retain their respective licenses.

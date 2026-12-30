@@ -46,3 +46,11 @@ HTML 产物写入 `_book/`，已在 `.gitignore` 中忽略。CI 负责渲染验�
 `book.yml` 在 PR 与 `main` 推送上执行静态验收与 HTML 渲染，不发布。评审期不做在线预览：Pages 部署步骤与 `deploy` 作业由仓库变量 `PAGES_ENABLED` 门控，未设为 `true` 时只校验不部署。
 
 印刷版只在 `book-v*` 标签上产出：PDF 与 LaTeX 源上传到 GitHub Release，并进入 `print/vX.Y/` 冻结快照。`book-v*` 标签一旦发布，快照不再接受正文修改，勘误走 `errata.md` 与下一版。
+
+## 许可证
+
+版权所有 (c) 2026 NewtonRank (理秩科技)。
+
+- 本仓库的文档、规范正文与示例采用[知识共享署名 4.0 国际许可协议（CC BY 4.0）](https://creativecommons.org/licenses/by/4.0/)，见 [LICENSE](LICENSE)；在署名前提下允许共享与改编（含商用）。
+- `scripts/` 下的工具与脚本采用 [Apache License 2.0](https://www.apache.org/licenses/LICENSE-2.0)，见 [LICENSE-CODE](LICENSE-CODE) 与 [scripts/NOTICE](scripts/NOTICE)。
+- 第三方资源保留各自原许可。
